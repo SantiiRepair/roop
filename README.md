@@ -9,10 +9,10 @@ This is a Rust port of [s0md3v/roop](https://github.com/s0md3v/roop), which is n
 
 Swapping one face in a 1080p video with 300 frames, average of 3 runs for this port and 2 runs for the original:
 
-|                  | Original (Python) | This port (Rust) |
-|------------------|-------------------|------------------|
-| Total time       | 46.0s             | **10.5s**        |
-| Frame processing | 14.6 frames/s     | **39.9 frames/s** |
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/benchmark-dark.svg">
+  <img src=".github/benchmark-light.svg" alt="Total time: original 46.0 s, this port 10.5 s. Frame processing: original 14.6 frames/s, this port 39.9 frames/s.">
+</picture>
 
 Measured on Windows 11 with an RTX 4060 Laptop and an i7-13700HX. Both use their default settings on the GPU: CUDA, the full precision model and `libx264` for the original, DirectML, the half precision model and `h264_nvenc` for this port.
 

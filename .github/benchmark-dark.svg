@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 224" width="720" height="224" role="img" font-family="system-ui, -apple-system, 'Segoe UI', sans-serif">
+  <title>Total time: original 46.0 s, this port 10.5 s. Frame processing: original 14.6 frames/s, this port 39.9 frames/s.</title>
+  <text x="0" y="22" fill="#efefef" font-size="16" font-weight="600">Total time<tspan dx="8" fill="#9c9c9c" font-size="13" font-weight="400">seconds, lower is better</tspan></text>
+  <text x="138" y="54" fill="#9c9c9c" font-size="14" text-anchor="end">Original</text>
+  <path d="M150 38h476a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4h-476z" fill="#6e6e6e"/>
+  <text x="640" y="54" fill="#efefef" font-size="14">46.0 s</text>
+  <text x="138" y="86" fill="#efefef" font-size="14" text-anchor="end" font-weight="600">This port</text>
+  <path d="M150 70h105.6a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4h-105.6z" fill="#338ced"/>
+  <text x="269.6" y="86" fill="#efefef" font-size="14" font-weight="600">10.5 s</text>
+  <path d="M150 33v64" stroke="#474747"/>
+  <text x="0" y="140" fill="#efefef" font-size="16" font-weight="600">Frame processing<tspan dx="8" fill="#9c9c9c" font-size="13" font-weight="400">frames per second, higher is better</tspan></text>
+  <text x="138" y="172" fill="#9c9c9c" font-size="14" text-anchor="end">Original</text>
+  <path d="M150 156h171.6a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4h-171.6z" fill="#6e6e6e"/>
+  <text x="335.6" y="172" fill="#efefef" font-size="14">14.6</text>
+  <text x="138" y="204" fill="#efefef" font-size="14" text-anchor="end" font-weight="600">This port</text>
+  <path d="M150 188h476a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4h-476z" fill="#338ced"/>
+  <text x="640" y="204" fill="#efefef" font-size="14" font-weight="600">39.9</text>
+  <path d="M150 151v64" stroke="#474747"/>
+</svg>
