@@ -5,6 +5,15 @@
 This is a Rust port of [s0md3v/roop](https://github.com/s0md3v/roop), which is no longer maintained. It follows the structure and behavior of the original, all credit for the idea and the design goes to its authors.
 
 
+## Example
+
+| Source | Target | Output |
+| :---: | :---: | :---: |
+| <img src=".github/example-source.jpg" alt="Source face: Sam Altman speaking at TED" width="256"> | <img src=".github/example-target.webp" alt="Original target video" width="256"> | <img src=".github/example-output.webp" alt="AI-generated face swap output video" width="256"> |
+
+<sub>AI-generated example: face replaced with roop. Source photo: <em>Sam Altman speaking at TED (cropped)</em> by Steve Jurvetson (<a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a>), via Wikimedia Commons; modified by cropping and face swapping.</sub>
+
+
 ## Benchmark
 
 Swapping one face in a 1080p video with 300 frames, average of 3 runs for this port and 2 runs for the original:
