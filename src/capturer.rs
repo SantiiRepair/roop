@@ -13,7 +13,11 @@ pub struct Capture {
 impl Capture {
     pub fn new(video_path: &str, seek: f64, filter: Option<&str>) -> Result<Self> {
         let mut command = create_command("ffmpeg");
-        command.args(["-hide_banner", "-loglevel", "error", "-nostdin", "-hwaccel", "auto"]);
+        command.args(["-hide_banner", "-loglevel", "error", "-nostdin"]);
+        // starting the hardware decoder is slower than reading a single frame
+        if filter.is_some() {
+            command.args(["-hwaccel", "auto"]);
+        }
         if seek > 0.0 {
             command.args(["-ss", &format!("{seek:.6}")]);
         }

@@ -9,6 +9,7 @@ use crate::capturer::{get_video_frame, get_video_frame_total};
 use crate::core::{CANCEL, start};
 use crate::face_analyser::get_one_face;
 use crate::face_reference::{clear_face_reference, get_face_reference, set_face_reference};
+use crate::face_source::get_source_face;
 use crate::globals;
 use crate::metadata;
 use crate::predictor::{clear_predictor, predict_frame};
@@ -30,7 +31,7 @@ static PROGRESS: Mutex<Option<Progress>> = Mutex::new(None);
 static PROCESSING: AtomicBool = AtomicBool::new(false);
 
 enum Event {
-    Source(String, Option<RgbImage>),
+    Source(Vec<String>, Option<RgbImage>),
     Target(String, Option<RgbImage>, usize),
     Preview(Result<(RgbImage, RgbImage)>),
 }
@@ -129,12 +130,12 @@ fn create_root(context: &egui::Context) -> Root {
         video_frame_total: 0,
         settings: get_settings(),
     };
-    let (source_path, target_path) = {
+    let (source_paths, target_path) = {
         let globals = globals::get();
-        (globals.source_path.clone(), globals.target_path.clone())
+        (globals.source_paths.clone(), globals.target_path.clone())
     };
-    if let Some(source_path) = source_path {
-        root.select_source_path(source_path);
+    if !source_paths.is_empty() {
+        root.select_source_paths(source_paths);
     }
     if let Some(target_path) = target_path {
         root.select_target_path(target_path);
@@ -219,13 +220,13 @@ fn load_texture(context: &egui::Context, name: &str, image: &RgbImage) -> Textur
 
 fn render_preview(frame_number: usize) -> Result<(RgbImage, RgbImage)> {
     let globals = globals::get().clone();
-    let (Some(source_path), Some(target_path)) = (globals.source_path, globals.target_path) else { bail!("Select a face and a target.") };
+    let Some(target_path) = globals.target_path else { bail!("Select a face and a target.") };
     let mut temp_frame = get_video_frame(&target_path, frame_number)?.context("Frames not found...")?;
     let original = temp_frame.clone();
     if predict_frame(&temp_frame)? {
         bail!("Target is not allowed: inappropriate content detected.");
     }
-    let source_face = get_one_face(&read_image(&source_path)?, 0)?.context("No face in source path detected.")?;
+    let source_face = get_source_face(&globals.source_paths)?.context("No face in source path detected.")?;
     if get_face_reference().is_none() {
         let reference_frame = get_video_frame(&target_path, globals.reference_frame_number)?.context("Reference frame not found.")?;
         set_face_reference(get_one_face(&reference_frame, globals.reference_face_position)?);
@@ -243,12 +244,12 @@ fn recent_directory(path: &Option<String>) -> Option<String> {
     Some(Path::new(path.as_ref()?).parent()?.to_string_lossy().into_owned())
 }
 
-fn open_file(title: &str, extensions: &[&str], path: Option<String>) -> Option<String> {
-    let mut dialog = rfd::FileDialog::new().set_title(title).add_filter("media", extensions);
+fn create_dialog(title: &str, path: Option<String>) -> rfd::FileDialog {
+    let mut dialog = rfd::FileDialog::new().set_title(title).add_filter("media", &[&IMAGE_EXTENSIONS[..], &VIDEO_EXTENSIONS].concat());
     if let Some(directory) = recent_directory(&path) {
         dialog = dialog.set_directory(directory);
     }
-    dialog.pick_file().map(|path| path.to_string_lossy().into_owned())
+    dialog
 }
 
 const IMAGE_EXTENSIONS: [&str; 5] = ["png", "jpg", "jpeg", "webp", "bmp"];
@@ -263,11 +264,12 @@ impl Root {
         });
     }
 
-    fn select_source_path(&mut self, source_path: String) {
+    fn select_source_paths(&mut self, mut source_paths: Vec<String>) {
         self.preview = false;
         self.send(move || {
-            let image = if is_image(&source_path) { render_image_preview(&source_path).ok() } else { None };
-            Event::Source(source_path, image)
+            source_paths.retain(|source_path| is_image(source_path) || is_video(source_path));
+            let image = source_paths.first().and_then(|source_path| if is_image(source_path) { render_image_preview(source_path) } else { render_video_preview(source_path) }.ok());
+            Event::Source(source_paths, image)
         });
     }
 
@@ -319,8 +321,11 @@ impl Root {
     fn receive(&mut self, context: &egui::Context) {
         while let Ok(event) = self.receiver.try_recv() {
             match event {
-                Event::Source(source_path, image) => {
-                    globals::set().source_path = image.is_some().then_some(source_path);
+                Event::Source(source_paths, image) => {
+                    if source_paths.len() > 1 {
+                        update_status(&format!("{} source files selected.", source_paths.len()));
+                    }
+                    globals::set().source_paths = if image.is_some() { source_paths } else { Vec::new() };
                     self.source_label = image.map(|image| load_texture(context, "source", &image));
                 }
                 Event::Target(target_path, image, video_frame_total) => {
@@ -359,7 +364,7 @@ impl Root {
         let ready = {
             let globals = globals::get();
             self.preview_slider = globals.reference_frame_number;
-            globals.source_path.is_some() && globals.target_path.is_some()
+            !globals.source_paths.is_empty() && globals.target_path.is_some()
         };
         if ready {
             self.preview = true;
@@ -448,12 +453,14 @@ impl Root {
     }
 
     fn drop_files(&mut self, ui: &Ui, area: Rect) {
-        let path = ui.input(|input| input.raw.dropped_files.first().and_then(|file| file.path.clone()));
-        let Some(path) = path.map(|path| path.to_string_lossy().into_owned()) else { return };
+        let mut paths: Vec<String> = ui.input(|input| input.raw.dropped_files.iter().filter_map(|file| Some(file.path.as_ref()?.to_string_lossy().into_owned())).collect());
+        if paths.is_empty() {
+            return;
+        }
         if get_cursor_position(ui).is_some_and(|position| position.x < area.center().x) {
-            self.select_source_path(path);
+            self.select_source_paths(paths);
         } else {
-            self.select_target_path(path);
+            self.select_target_path(paths.swap_remove(0));
         }
     }
 }
@@ -526,15 +533,15 @@ impl eframe::App for Root {
         }
 
         if button(ui, &theme, place(area, 0.1, 0.4, 0.3, 0.1), "Select a face", idle) {
-            let source_path = globals::get().source_path.clone();
-            if let Some(source_path) = open_file("select an source image", &IMAGE_EXTENSIONS, source_path) {
-                self.select_source_path(source_path);
+            let source_path = globals::get().source_paths.first().cloned();
+            if let Some(source_paths) = create_dialog("select source images or a video", source_path).pick_files() {
+                self.select_source_paths(source_paths.iter().map(|path| path.to_string_lossy().into_owned()).collect());
             }
         }
         if button(ui, &theme, place(area, 0.6, 0.4, 0.3, 0.1), "Select a target", idle) {
             let target_path = globals::get().target_path.clone();
-            if let Some(target_path) = open_file("select an target image or video", &[&IMAGE_EXTENSIONS[..], &VIDEO_EXTENSIONS].concat(), target_path) {
-                self.select_target_path(target_path);
+            if let Some(target_path) = create_dialog("select an target image or video", target_path).pick_file() {
+                self.select_target_path(target_path.to_string_lossy().into_owned());
             }
         }
 

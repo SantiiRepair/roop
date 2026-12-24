@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use crate::capturer::{Capture, get_video_frame_total};
 use crate::face_analyser::{self, get_one_face};
 use crate::face_reference::{get_face_reference, set_face_reference};
+use crate::face_source::get_source_face;
 use crate::face_tracker::FaceTracker;
 use crate::globals;
 use crate::metadata;
@@ -20,8 +21,8 @@ const PREDICT_INTERVAL: usize = 100;
 #[derive(Parser)]
 #[command(name = metadata::NAME, version = metadata::VERSION, disable_version_flag = true)]
 struct Args {
-    #[arg(help = "select an source image", short, long = "source")]
-    source_path: Option<String>,
+    #[arg(help = "select source images or a video", short, long = "source", num_args = 1..)]
+    source_path: Vec<String>,
     #[arg(help = "select an target image or video", short, long = "target")]
     target_path: Option<String>,
     #[arg(help = "select output file or directory", short, long = "output")]
@@ -68,10 +69,10 @@ struct Args {
 
 fn parse_args() {
     let args = Args::parse();
-    let output_path = normalize_output_path(args.source_path.as_deref(), args.target_path.as_deref(), args.output_path.as_deref());
+    let output_path = normalize_output_path(args.source_path.first().map(String::as_str), args.target_path.as_deref(), args.output_path.as_deref());
     let mut globals = globals::set();
-    globals.headless = args.source_path.is_some() && args.target_path.is_some() && output_path.is_some();
-    globals.source_path = args.source_path;
+    globals.headless = !args.source_path.is_empty() && args.target_path.is_some() && output_path.is_some();
+    globals.source_paths = args.source_path;
     globals.target_path = args.target_path;
     globals.output_path = output_path;
     globals.frame_processors = args.frame_processor;
@@ -172,10 +173,9 @@ fn process() -> Result<bool> {
             return Ok(false);
         }
     }
-    let source_path = globals.source_path.context("Select an image for source path.")?;
     let target_path = globals.target_path.context("Select an image or video for target path.")?;
     let output_path = globals.output_path.context("Select an output path.")?;
-    let source_face = get_one_face(&read_image(&source_path)?, 0)?.context("No face in source path detected.")?;
+    let source_face = get_source_face(&globals.source_paths)?.context("No face in source path detected.")?;
     // process image to image
     if is_image(&target_path) {
         if predict_image(&target_path)? {

@@ -52,7 +52,7 @@ Start the program with arguments:
 roop.exe [options]
 
 -h, --help                                                                 show this help message and exit
--s SOURCE_PATH, --source SOURCE_PATH                                       select an source image
+-s SOURCE_PATH [SOURCE_PATH ...], --source SOURCE_PATH [SOURCE_PATH ...]   select source images or a video
 -t TARGET_PATH, --target TARGET_PATH                                       select an target image or video
 -o OUTPUT_PATH, --output OUTPUT_PATH                                       select output file or directory
 --frame-processor FRAME_PROCESSOR [FRAME_PROCESSOR ...]                    frame processors (choices: face_swapper, face_enhancer, ...)
@@ -95,6 +95,7 @@ Using the `-s/--source`, `-t/--target` and `-o/--output` argument will run the p
 - `face_enhancer` uses GFPGAN by default and CodeFormer as an alternative
 - The face is tracked between frames, so it is not lost as easily when it turns away
 - Tilted faces are detected again upright and the movement of the face is smoothed, which reduces distortion and flickering
+- The source can be several images or a video of the same person, the face is averaged to get a better likeness than from a single bad image
 - Objects in front of the face can be kept using `--mask-occlusions`
 
 

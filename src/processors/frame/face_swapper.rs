@@ -3,13 +3,14 @@ use std::sync::{Arc, Mutex};
 
 use super::core::FrameProcessor;
 use crate::core::update_status;
-use crate::face_analyser::{find_similar_face, get_many_faces, get_one_face};
+use crate::face_analyser::{find_similar_face, get_many_faces};
 use crate::face_reference::clear_face_reference;
 use crate::face_masker;
+use crate::face_source::get_source_face;
 use crate::globals;
 use crate::insightface::inswapper::INSwapper;
 use crate::typing::{Face, Frame};
-use crate::utilities::{conditional_download, is_image, is_video, read_image, resolve_relative_path};
+use crate::utilities::{conditional_download, is_image, is_video, resolve_relative_path};
 
 static FACE_SWAPPER: Mutex<Option<Arc<INSwapper>>> = Mutex::new(None);
 const NAME: &str = "ROOP.FACE-SWAPPER";
@@ -47,14 +48,14 @@ impl FrameProcessor for FaceSwapper {
     }
 
     fn pre_start(&self) -> Result<bool> {
-        let (source_path, target_path) = {
+        let (source_paths, target_path) = {
             let globals = globals::get();
-            (globals.source_path.clone().unwrap_or_default(), globals.target_path.clone().unwrap_or_default())
+            (globals.source_paths.clone(), globals.target_path.clone().unwrap_or_default())
         };
-        if !is_image(&source_path) {
-            update_status("Select an image for source path.", NAME);
+        if source_paths.is_empty() || !source_paths.iter().all(|source_path| is_image(source_path) || is_video(source_path)) {
+            update_status("Select an image or video for source path.", NAME);
             return Ok(false);
-        } else if get_one_face(&read_image(&source_path)?, 0)?.is_none() {
+        } else if get_source_face(&source_paths)?.is_none() {
             update_status("No face in source path detected.", NAME);
             return Ok(false);
         }

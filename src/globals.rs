@@ -2,7 +2,7 @@ use std::sync::{LazyLock, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 #[derive(Clone, Debug, Default)]
 pub struct Globals {
-    pub source_path: Option<String>,
+    pub source_paths: Vec<String>,
     pub target_path: Option<String>,
     pub output_path: Option<String>,
     pub headless: bool,
