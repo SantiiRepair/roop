@@ -4,7 +4,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use crate::capturer::{Capture, get_video_frame_total};
 use crate::face_analyser::{self, get_one_face};
-use crate::face_reference::{get_face_reference, set_face_reference};
+use crate::face_reference::{find_face_reference, get_face_reference, set_face_reference};
 use crate::face_source::get_source_face;
 use crate::face_texture::restore_texture;
 use crate::face_tracker::FaceTracker;
@@ -214,12 +214,21 @@ fn process() -> Result<bool> {
     let fps = if globals.keep_fps { target_fps } else { 30.0 };
     let filter = format!("fps={fps}");
     if !globals.many_faces && get_face_reference().is_none() {
-        let reference_frame = Capture::new(&target_path, globals.reference_frame_number as f64 / fps, Some(&filter))?.read()?.context("Reference frame not found.")?;
-        set_face_reference(get_one_face(&reference_frame, globals.reference_face_position)?);
+        let seek = globals.reference_frame_number as f64 / fps;
+        let reference_frame = Capture::new(&target_path, seek, Some(&filter))?.read()?.context("Reference frame not found.")?;
+        let mut reference_face = get_one_face(&reference_frame, globals.reference_face_position)?;
+        if reference_face.is_none() {
+            update_status("Searching for a face...", "ROOP.CORE");
+            reference_face = find_face_reference(&target_path, seek, globals.reference_face_position, || CANCEL.load(Ordering::Relaxed))?;
+        }
+        if CANCEL.load(Ordering::Relaxed) {
+            bail!("Cancelled.");
+        }
+        set_face_reference(reference_face);
     }
     let reference_face = get_face_reference();
     if !globals.many_faces && reference_face.is_none() {
-        bail!("No face in the reference frame detected.");
+        bail!("No face in target path detected.");
     }
     update_status("Creating temporary resources...", "ROOP.CORE");
     create_temp(&target_path)?;

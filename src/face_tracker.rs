@@ -8,7 +8,7 @@ use crate::globals;
 use crate::typing::{Face, Frame};
 
 const TRACK_DISTANCE: f32 = 0.85;
-const TRACK_OVERLAP: f32 = 0.3;
+pub const TRACK_OVERLAP: f32 = 0.3;
 const TRACK_FRAMES: usize = 15;
 const SMOOTH_WEIGHT: f32 = 0.3;
 const SMOOTH_SPEED: f32 = 3.5;
@@ -26,7 +26,7 @@ pub struct FaceTracker {
     turn: Condvar,
 }
 
-fn get_overlap(a: &[f32; 4], b: &[f32; 4]) -> f32 {
+pub fn get_overlap(a: &[f32; 4], b: &[f32; 4]) -> f32 {
     let area = |bbox: &[f32; 4]| (bbox[2] - bbox[0]).max(0.0) * (bbox[3] - bbox[1]).max(0.0);
     let inter = area(&[a[0].max(b[0]), a[1].max(b[1]), a[2].min(b[2]), a[3].min(b[3])]);
     inter / (area(a) + area(b) - inter).max(1.0)

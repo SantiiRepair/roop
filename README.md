@@ -99,6 +99,7 @@ Using the `-s/--source`, `-t/--target` and `-o/--output` argument will run the p
 - Outputs contain metadata that marks them as AI-generated
 - The interface remembers the last settings, they are ignored when the program is started with arguments
 - `face_enhancer` uses GFPGAN by default and CodeFormer as an alternative
+- The face does not have to be visible in the reference frame, the video is searched until it appears
 - The face is tracked between frames, so it is not lost as easily when it turns away
 - Tilted faces are detected again upright and the movement of the face is smoothed, which reduces distortion and flickering
 - The source can be several images or a video of the same person, the face is averaged to get a better likeness than from a single bad image

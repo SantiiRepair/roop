@@ -52,7 +52,7 @@ fn get_mask_template() -> [[f64; 2]; 5] {
 }
 
 // position of the nose and distance of the eyes compared to the height of the face
-fn get_turn_angle(face: &Face) -> f32 {
+pub fn get_turn_angle(face: &Face) -> f32 {
     let [left_eye, right_eye, nose, left_mouth, right_mouth] = face.kps;
     let middle = |a: [f32; 2], b: [f32; 2]| [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
     let (eyes, mouth) = (middle(left_eye, right_eye), middle(left_mouth, right_mouth));

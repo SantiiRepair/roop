@@ -8,7 +8,7 @@ use std::sync::{Mutex, OnceLock, mpsc};
 use crate::capturer::{get_video_frame, get_video_frame_total};
 use crate::core::{CANCEL, start};
 use crate::face_analyser::get_one_face;
-use crate::face_reference::{clear_face_reference, get_face_reference, set_face_reference};
+use crate::face_reference::{clear_face_reference, find_face_reference, get_face_reference, set_face_reference};
 use crate::face_source::get_source_face;
 use crate::face_texture::restore_texture;
 use crate::globals;
@@ -19,7 +19,7 @@ use crate::processors::frame::face_enhancer::FACE_ENHANCER_MODELS;
 use crate::processors::frame::face_swapper::FACE_SWAPPER_MODELS;
 use crate::settings::{get_settings, load_settings, save_settings};
 use crate::typing::Frame;
-use crate::utilities::{is_image, is_video, read_image};
+use crate::utilities::{detect_fps, is_image, is_video, read_image};
 
 const ROOT_HEIGHT: f32 = 700.0;
 const ROOT_WIDTH: f32 = 600.0;
@@ -230,9 +230,14 @@ fn render_preview(frame_number: usize) -> Result<(RgbImage, RgbImage)> {
         bail!("Target is not allowed: inappropriate content detected.");
     }
     let source_face = get_source_face(&globals.source_paths)?.context("No face in source path detected.")?;
-    if get_face_reference().is_none() {
+    if !globals.many_faces && get_face_reference().is_none() {
         let reference_frame = get_video_frame(&target_path, globals.reference_frame_number)?.context("Reference frame not found.")?;
-        set_face_reference(get_one_face(&reference_frame, globals.reference_face_position)?);
+        let mut reference_face = get_one_face(&reference_frame, globals.reference_face_position)?;
+        if reference_face.is_none() && is_video(&target_path) {
+            let seek = globals.reference_frame_number as f64 / detect_fps(&target_path);
+            reference_face = find_face_reference(&target_path, seek, globals.reference_face_position, || false)?;
+        }
+        set_face_reference(reference_face);
     }
     let reference_face = get_face_reference();
     for frame_processor in get_frame_processors_modules(&globals.frame_processors)? {
