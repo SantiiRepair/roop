@@ -5,6 +5,7 @@ mod face_analyser;
 mod face_masker;
 mod face_reference;
 mod face_source;
+mod face_texture;
 mod face_tracker;
 mod globals;
 mod insightface;

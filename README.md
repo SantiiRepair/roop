@@ -27,7 +27,7 @@ Measured on Windows 11 with an RTX 4060 Laptop and an i7-13700HX. Both use their
 
 Using the face enhancer on a similar video, this port processed around 12 frames/s with GFPGAN and 5 frames/s with CodeFormer.
 
-With `--mask-occlusions` the benchmark video ran at 29.3 frames/s instead of 39.9, in a single run.
+With `--mask-occlusions` the benchmark video ran at 29.3 frames/s instead of 39.9, in a single run. Using `expression_restorer` it ran at around 4 frames/s.
 
 
 ## Installation
@@ -55,7 +55,7 @@ roop.exe [options]
 -s SOURCE_PATH [SOURCE_PATH ...], --source SOURCE_PATH [SOURCE_PATH ...]   select source images or a video
 -t TARGET_PATH, --target TARGET_PATH                                       select an target image or video
 -o OUTPUT_PATH, --output OUTPUT_PATH                                       select output file or directory
---frame-processor FRAME_PROCESSOR [FRAME_PROCESSOR ...]                    frame processors (choices: face_swapper, face_enhancer, ...)
+--frame-processor FRAME_PROCESSOR [FRAME_PROCESSOR ...]                    frame processors (choices: face_swapper, expression_restorer, face_enhancer, ...)
 --face-enhancer-model {gfpgan_1.4,codeformer}                              model used by the face enhancer
 --face-enhancer-weight [0-1]                                               fidelity of the codeformer model, lower values change more
 --keep-fps                                                                 keep target fps
@@ -63,6 +63,7 @@ roop.exe [options]
 --skip-audio                                                               skip target audio
 --many-faces                                                               process every face
 --mask-occlusions                                                          keep objects in front of the face
+--keep-texture                                                             keep pores and grain of the original skin
 --reference-face-position REFERENCE_FACE_POSITION                          position of the reference face
 --reference-frame-number REFERENCE_FRAME_NUMBER                            number of the reference frame
 --similar-face-distance SIMILAR_FACE_DISTANCE                              face distance used for recognition
@@ -97,6 +98,9 @@ Using the `-s/--source`, `-t/--target` and `-o/--output` argument will run the p
 - Tilted faces are detected again upright and the movement of the face is smoothed, which reduces distortion and flickering
 - The source can be several images or a video of the same person, the face is averaged to get a better likeness than from a single bad image
 - Objects in front of the face can be kept using `--mask-occlusions`
+- The same mask is used for faces turned to the side, so the swapped face keeps their outline
+- Pores and grain of the original skin can be kept using `--keep-texture`, which looks less like plastic
+- `expression_restorer` follows the expression of the target more closely, but it is slow and the likeness is a bit lower
 
 
 ## Disclaimer
@@ -119,6 +123,7 @@ Our software uses a lot of third party libraries as well pre-trained models. The
 - [open_nsfw](https://github.com/yahoo/open_nsfw/blob/master/LICENSE.md) is licensed under BSD-2-Clause
 - [GFPGAN](https://github.com/TencentARC/GFPGAN/blob/master/LICENSE) is licensed under Apache 2.0, except for its third party components
 - [XSeg](https://github.com/iperov/DeepFaceLab) from DeepFaceLab is licensed under GPL-3.0
+- [LivePortrait](https://github.com/KwaiVGI/LivePortrait/blob/main/LICENSE) is licensed under MIT
 
 
 ## Credits

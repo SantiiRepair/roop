@@ -10,6 +10,7 @@ use crate::core::{CANCEL, start};
 use crate::face_analyser::get_one_face;
 use crate::face_reference::{clear_face_reference, get_face_reference, set_face_reference};
 use crate::face_source::get_source_face;
+use crate::face_texture::restore_texture;
 use crate::globals;
 use crate::metadata;
 use crate::predictor::{clear_predictor, predict_frame};
@@ -223,6 +224,7 @@ fn render_preview(frame_number: usize) -> Result<(RgbImage, RgbImage)> {
     let Some(target_path) = globals.target_path else { bail!("Select a face and a target.") };
     let mut temp_frame = get_video_frame(&target_path, frame_number)?.context("Frames not found...")?;
     let original = temp_frame.clone();
+    temp_frame.keep_original();
     if predict_frame(&temp_frame)? {
         bail!("Target is not allowed: inappropriate content detected.");
     }
@@ -235,6 +237,9 @@ fn render_preview(frame_number: usize) -> Result<(RgbImage, RgbImage)> {
     for frame_processor in get_frame_processors_modules(&globals.frame_processors)? {
         frame_processor.pre_check()?;
         frame_processor.process_frame(&source_face, reference_face.as_ref(), &mut temp_frame)?;
+    }
+    if globals.keep_texture {
+        restore_texture(&mut temp_frame);
     }
     let render = |frame| Ok::<_, anyhow::Error>(contain(to_image(frame)?, PREVIEW_MAX_WIDTH, PREVIEW_MAX_HEIGHT));
     Ok((render(original)?, render(temp_frame)?))
@@ -550,16 +555,16 @@ impl eframe::App for Root {
             [globals.keep_fps, globals.keep_frames, globals.skip_audio, globals.many_faces]
         };
         let position = |x, y| place(area, x, y, 0.0, 0.0).min;
-        if switch(ui, &theme, position(0.1, 0.56), "Keep target fps", values[0], idle) {
+        if switch(ui, &theme, position(0.1, 0.545), "Keep target fps", values[0], idle) {
             globals::set().keep_fps = !values[0];
         }
-        if switch(ui, &theme, position(0.1, 0.61), "Keep temporary frames", values[1], idle) {
+        if switch(ui, &theme, position(0.1, 0.585), "Keep temporary frames", values[1], idle) {
             globals::set().keep_frames = !values[1];
         }
-        if switch(ui, &theme, position(0.6, 0.56), "Skip target audio", values[2], idle) {
+        if switch(ui, &theme, position(0.6, 0.545), "Skip target audio", values[2], idle) {
             globals::set().skip_audio = !values[2];
         }
-        if switch(ui, &theme, position(0.6, 0.61), "Many faces", values[3], idle) {
+        if switch(ui, &theme, position(0.6, 0.585), "Many faces", values[3], idle) {
             globals::set().many_faces = !values[3];
             if self.preview {
                 self.update_preview();
@@ -568,7 +573,7 @@ impl eframe::App for Root {
 
         let mut model = globals::get().face_enhancer_model.clone();
         let enhance = globals::get().frame_processors.iter().any(|frame_processor| frame_processor == "face_enhancer");
-        if switch(ui, &theme, position(0.1, 0.66), "Enhance face", enhance, idle) {
+        if switch(ui, &theme, position(0.1, 0.625), "Enhance face", enhance, idle) {
             let mut globals = globals::set();
             globals.frame_processors.retain(|frame_processor| frame_processor != "face_enhancer");
             if !enhance {
@@ -580,7 +585,7 @@ impl eframe::App for Root {
             }
         }
         if enhance {
-            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(place(area, 0.6, 0.66, 0.3, 0.035)));
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(place(area, 0.6, 0.625, 0.3, 0.035)));
             child.add_enabled_ui(idle, |ui| {
                 egui::ComboBox::from_id_salt("face_enhancer_model").selected_text(model.clone()).show_ui(ui, |ui| {
                     for name in FACE_ENHANCER_MODELS {
@@ -596,8 +601,30 @@ impl eframe::App for Root {
         }
 
         let mask_occlusions = globals::get().mask_occlusions;
-        if switch(ui, &theme, position(0.1, 0.71), "Mask occlusions", mask_occlusions, idle) {
+        if switch(ui, &theme, position(0.1, 0.665), "Mask occlusions", mask_occlusions, idle) {
             globals::set().mask_occlusions = !mask_occlusions;
+            if self.preview {
+                self.update_preview();
+            }
+        }
+
+        let restore = globals::get().frame_processors.iter().any(|frame_processor| frame_processor == "expression_restorer");
+        if switch(ui, &theme, position(0.1, 0.705), "Restore expression", restore, idle) {
+            let mut globals = globals::set();
+            globals.frame_processors.retain(|frame_processor| frame_processor != "expression_restorer");
+            if !restore {
+                // the face is enhanced afterwards
+                globals.frame_processors.insert(1, "expression_restorer".into());
+            }
+            drop(globals);
+            if self.preview {
+                self.update_preview();
+            }
+        }
+
+        let keep_texture = globals::get().keep_texture;
+        if switch(ui, &theme, position(0.6, 0.665), "Keep skin texture", keep_texture, idle) {
+            globals::set().keep_texture = !keep_texture;
             if self.preview {
                 self.update_preview();
             }

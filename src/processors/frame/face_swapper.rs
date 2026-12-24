@@ -71,13 +71,15 @@ impl FrameProcessor for FaceSwapper {
             for target_face in get_many_faces(temp_frame)? {
                 swap_face(source_face, &target_face, temp_frame)?;
             }
-        } else if let Some(reference_face) = reference_face
-            && let Some(target_face) = match temp_frame.target_face.get() {
-                Some(target_face) => target_face.clone(),
-                None => find_similar_face(temp_frame, reference_face)?,
+        } else if let Some(reference_face) = reference_face {
+            // the tracker already selected the face in videos
+            if temp_frame.target_face.get().is_none() {
+                let target_face = find_similar_face(temp_frame, reference_face)?;
+                let _ = temp_frame.target_face.set(target_face);
             }
-        {
-            swap_face(source_face, &target_face, temp_frame)?;
+            if let Some(Some(target_face)) = temp_frame.target_face.get().cloned() {
+                swap_face(source_face, &target_face, temp_frame)?;
+            }
         }
         Ok(())
     }

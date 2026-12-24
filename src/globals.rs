@@ -14,6 +14,7 @@ pub struct Globals {
     pub skip_audio: bool,
     pub many_faces: bool,
     pub mask_occlusions: bool,
+    pub keep_texture: bool,
     pub reference_face_position: i32,
     pub reference_frame_number: usize,
     pub similar_face_distance: f32,

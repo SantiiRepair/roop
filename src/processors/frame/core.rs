@@ -17,6 +17,7 @@ pub trait FrameProcessor: Send + Sync {
 pub fn load_frame_processor_module(frame_processor: &str) -> Result<&'static dyn FrameProcessor> {
     match frame_processor {
         "face_swapper" => Ok(&super::face_swapper::FaceSwapper),
+        "expression_restorer" => Ok(&super::expression_restorer::ExpressionRestorer),
         "face_enhancer" => Ok(&super::face_enhancer::FaceEnhancer),
         _ => bail!("Frame processor {frame_processor} not found."),
     }

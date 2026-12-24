@@ -7,6 +7,7 @@ pub struct Frame {
     pub data: Vec<u8>,
     pub faces: OnceLock<Vec<Face>>,
     pub target_face: OnceLock<Option<Face>>,
+    pub original: Option<Arc<Frame>>,
 }
 
 impl Frame {
@@ -15,7 +16,11 @@ impl Frame {
     }
 
     pub fn from_data(width: usize, height: usize, data: Vec<u8>) -> Self {
-        Self { width, height, data, faces: OnceLock::new(), target_face: OnceLock::new() }
+        Self { width, height, data, faces: OnceLock::new(), target_face: OnceLock::new(), original: None }
+    }
+
+    pub fn keep_original(&mut self) {
+        self.original = Some(Arc::new(self.clone()));
     }
 }
 

@@ -6,6 +6,7 @@ use crate::capturer::{Capture, get_video_frame_total};
 use crate::face_analyser::{self, get_one_face};
 use crate::face_reference::{get_face_reference, set_face_reference};
 use crate::face_source::get_source_face;
+use crate::face_texture::restore_texture;
 use crate::face_tracker::FaceTracker;
 use crate::globals;
 use crate::metadata;
@@ -27,7 +28,7 @@ struct Args {
     target_path: Option<String>,
     #[arg(help = "select output file or directory", short, long = "output")]
     output_path: Option<String>,
-    #[arg(help = "frame processors (choices: face_swapper, face_enhancer, ...)", long, num_args = 1.., default_value = "face_swapper")]
+    #[arg(help = "frame processors (choices: face_swapper, expression_restorer, face_enhancer, ...)", long, num_args = 1.., default_value = "face_swapper")]
     frame_processor: Vec<String>,
     #[arg(help = "model used by the face enhancer", long, default_value = "gfpgan_1.4", value_parser = FACE_ENHANCER_MODELS)]
     face_enhancer_model: String,
@@ -43,6 +44,8 @@ struct Args {
     many_faces: bool,
     #[arg(help = "keep objects in front of the face", long)]
     mask_occlusions: bool,
+    #[arg(help = "keep pores and grain of the original skin", long)]
+    keep_texture: bool,
     #[arg(help = "position of the reference face", long, default_value_t = 0, allow_negative_numbers = true)]
     reference_face_position: i32,
     #[arg(help = "number of the reference frame", long, default_value_t = 0)]
@@ -83,6 +86,7 @@ fn parse_args() {
     globals.skip_audio = args.skip_audio;
     globals.many_faces = args.many_faces;
     globals.mask_occlusions = args.mask_occlusions;
+    globals.keep_texture = args.keep_texture;
     globals.reference_face_position = args.reference_face_position;
     globals.reference_frame_number = args.reference_frame_number;
     globals.similar_face_distance = args.similar_face_distance;
@@ -183,11 +187,15 @@ fn process() -> Result<bool> {
         }
         let mut temp_frame = read_image(&target_path)?;
         let reference_face = if globals.many_faces { None } else { get_one_face(&temp_frame, globals.reference_face_position)? };
+        temp_frame.keep_original();
         // process frame
         for frame_processor in &frame_processors {
             update_status("Progressing...", frame_processor.name());
             frame_processor.process_frame(&source_face, reference_face.as_ref(), &mut temp_frame)?;
             frame_processor.post_process();
+        }
+        if globals.keep_texture {
+            restore_texture(&mut temp_frame);
         }
         write_image(&output_path, &temp_frame)?;
         // validate image
@@ -233,8 +241,12 @@ fn process() -> Result<bool> {
             if index % PREDICT_INTERVAL == 0 && predict_frame(&temp_frame)? {
                 bail!("Target is not allowed: inappropriate content detected.");
             }
+            temp_frame.keep_original();
             for frame_processor in &frame_processors {
                 frame_processor.process_frame(&source_face, reference_face.as_ref(), &mut temp_frame)?;
+            }
+            if globals.keep_texture {
+                restore_texture(&mut temp_frame);
             }
             if globals.keep_frames {
                 let temp_frame_path = temp_directory_path.join(format!("{:04}.{}", index + 1, globals.temp_frame_format));
