@@ -6,11 +6,14 @@ pub mod retinaface;
 use anyhow::{Result, anyhow};
 use ort::{ep, environment::Environment, session::Session};
 use std::path::Path;
-use std::sync::OnceLock;
+use std::sync::{OnceLock, RwLock};
 
+// directml corrupts the output of some models if others run at the same time
+pub static GPU_LOCK: RwLock<()> = RwLock::new(());
 static ENVIRONMENT: OnceLock<Environment> = OnceLock::new();
 
 pub fn create_session(model_path: &Path, execution_providers: &[String]) -> Result<Session> {
+    let _gpu = GPU_LOCK.read().unwrap();
     if ENVIRONMENT.get().is_none() {
         let _ = ENVIRONMENT.set(ort::init().build()?);
     }

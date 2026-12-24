@@ -3,7 +3,7 @@ use ort::{session::Session, value::Tensor};
 use std::path::Path;
 use std::sync::Mutex;
 
-use super::{blob_from_image, create_session};
+use super::{GPU_LOCK, blob_from_image, create_session};
 use crate::cv::{invert_affine_transform, resize, warp_frame};
 use crate::typing::{Face, Frame};
 
@@ -42,6 +42,7 @@ impl RetinaFace {
         let mut faces = Vec::new();
         {
             let mut session = self.session.lock().unwrap();
+            let _gpu = GPU_LOCK.read().unwrap();
             let outputs = session.run(ort::inputs![input])?;
             for (index, stride) in FEAT_STRIDE_FPN.into_iter().enumerate() {
                 let (_, scores) = outputs[index].try_extract_tensor::<f32>()?;

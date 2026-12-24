@@ -8,7 +8,7 @@ use crate::cv::{blend, gaussian_blur, get_region, invert_affine_transform, warp_
 use crate::face_analyser::get_many_faces;
 use crate::face_masker::{self, mask_occlusions};
 use crate::globals;
-use crate::insightface::{blob_from_image, create_session, face_align::estimate_transform};
+use crate::insightface::{GPU_LOCK, blob_from_image, create_session, face_align::estimate_transform};
 use crate::typing::{Face, Frame};
 use crate::utilities::{conditional_download, is_image, is_video, resolve_relative_path};
 
@@ -55,6 +55,7 @@ fn enhance_face(target_face: &Face, temp_frame: &mut Frame) -> Result<()> {
     let mut enhanced_face = vec![0f32; FACE_SIZE * FACE_SIZE * 3];
     {
         let mut face_enhancer = face_enhancer.lock().unwrap();
+        let _gpu = GPU_LOCK.read().unwrap();
         let outputs = if model == "codeformer" {
             let weight = Tensor::from_array(([1usize], vec![globals::get().face_enhancer_weight]))?;
             face_enhancer.run(ort::inputs!["input" => input, "weight" => weight])?

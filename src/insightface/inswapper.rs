@@ -5,7 +5,7 @@ use std::io::{BufReader, Read, Seek};
 use std::path::Path;
 use std::sync::Mutex;
 
-use super::{blob_from_image, create_session, face_align::norm_crop, normalize};
+use super::{GPU_LOCK, blob_from_image, create_session, face_align::norm_crop, normalize};
 use crate::cv::{Matrix, blend, erode, gaussian_blur, get_region, invert_affine_transform, warp_affine};
 use crate::face_masker::mask_occlusions;
 use crate::typing::{Face, Frame};
@@ -36,6 +36,7 @@ impl INSwapper {
         let mut fake = vec![0f32; INPUT_SIZE * INPUT_SIZE * 3];
         {
             let mut session = self.session.lock().unwrap();
+            let _gpu = GPU_LOCK.read().unwrap();
             let outputs = session.run(ort::inputs!["target" => target, "source" => source])?;
             let (_, prediction) = outputs[0].try_extract_tensor::<f32>()?;
             for (c, plane) in prediction.chunks_exact(INPUT_SIZE * INPUT_SIZE).enumerate() {

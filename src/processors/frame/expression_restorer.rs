@@ -8,7 +8,7 @@ use crate::cv::{blend, gaussian_blur, get_region, invert_affine_transform, warp_
 use crate::face_analyser::get_many_faces;
 use crate::face_masker::{self, mask_occlusions};
 use crate::globals;
-use crate::insightface::{create_session, face_align::estimate_norm};
+use crate::insightface::{GPU_LOCK, create_session, face_align::estimate_norm};
 use crate::typing::{Face, Frame};
 use crate::utilities::{conditional_download, is_image, is_video, resolve_relative_path};
 
@@ -140,6 +140,7 @@ impl LivePortrait {
     fn extract_motion(&self, input: &[f32]) -> Result<Motion> {
         let input = Tensor::from_array(([1, 3, INPUT_SIZE, INPUT_SIZE], input.to_vec()))?;
         let mut motion_extractor = self.motion_extractor.lock().unwrap();
+        let _gpu = GPU_LOCK.read().unwrap();
         let outputs = motion_extractor.run(ort::inputs![input])?;
         let mut values = Vec::new();
         for index in 0..7 {
@@ -158,6 +159,7 @@ impl LivePortrait {
         let input = Tensor::from_array(([1, 3, INPUT_SIZE, INPUT_SIZE], input))?;
         let (shape, feature_volume) = {
             let mut feature_extractor = self.feature_extractor.lock().unwrap();
+            let _gpu = GPU_LOCK.read().unwrap();
             let outputs = feature_extractor.run(ort::inputs![input])?;
             let (shape, feature_volume) = outputs[0].try_extract_tensor::<f32>()?;
             (shape.to_vec(), feature_volume.to_vec())
@@ -167,6 +169,7 @@ impl LivePortrait {
         let target = Tensor::from_array(([1, POINTS, 3], temp_points.concat()))?;
         let mut face = vec![0f32; FACE_SIZE * FACE_SIZE * 3];
         let mut generator = self.generator.lock().unwrap();
+        let _gpu = GPU_LOCK.write().unwrap();
         let outputs = generator.run(ort::inputs!["feature_volume" => feature_volume, "source" => source, "target" => target])?;
         let (_, output) = outputs[0].try_extract_tensor::<f32>()?;
         for (c, plane) in output.chunks_exact(FACE_SIZE * FACE_SIZE).enumerate() {

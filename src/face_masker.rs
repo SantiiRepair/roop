@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use crate::cv::{Region, gaussian_blur, invert_affine_transform, warp_affine, warp_frame};
 use crate::globals;
-use crate::insightface::{create_session, face_align::estimate_transform};
+use crate::insightface::{GPU_LOCK, create_session, face_align::estimate_transform};
 use crate::processors::frame::face_enhancer::FACE_TEMPLATE;
 use crate::typing::{Face, Frame};
 use crate::utilities::{conditional_download, resolve_relative_path};
@@ -39,6 +39,7 @@ fn create_occlusion_mask(frame: &Frame, face: &Face) -> Result<Vec<f32>> {
     let face_occluder = get_face_occluder()?;
     let mask: Vec<f32> = {
         let mut face_occluder = face_occluder.lock().unwrap();
+        let _gpu = GPU_LOCK.read().unwrap();
         let outputs = face_occluder.run(ort::inputs![input])?;
         outputs[0].try_extract_tensor::<f32>()?.1.iter().map(|value| value.clamp(0.0, 1.0)).collect()
     };

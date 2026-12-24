@@ -4,7 +4,7 @@ use ort::{session::Session, value::Tensor};
 use std::sync::Mutex;
 
 use crate::globals;
-use crate::insightface::create_session;
+use crate::insightface::{GPU_LOCK, create_session};
 use crate::typing::Frame;
 use crate::utilities::{conditional_download, read_image, resolve_relative_path};
 
@@ -45,6 +45,7 @@ pub fn predict_probability(frame: &Frame) -> Result<f32> {
         let execution_providers = globals::get().execution_providers.clone();
         *predictor = Some(create_session(&resolve_relative_path("models/open_nsfw.onnx"), &execution_providers)?);
     }
+    let _gpu = GPU_LOCK.read().unwrap();
     let outputs = predictor.as_mut().unwrap().run(ort::inputs![input])?;
     Ok(outputs[0].try_extract_tensor::<f32>()?.1[1])
 }

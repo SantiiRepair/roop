@@ -3,7 +3,7 @@ use ort::{session::Session, value::Tensor};
 use std::path::Path;
 use std::sync::Mutex;
 
-use super::{blob_from_image, create_session, face_align::norm_crop, normalize};
+use super::{GPU_LOCK, blob_from_image, create_session, face_align::norm_crop, normalize};
 use crate::typing::{Face, Frame};
 
 const INPUT_SIZE: usize = 112;
@@ -23,6 +23,7 @@ impl ArcFace {
         let (image, _) = norm_crop(frame, &face.kps, INPUT_SIZE);
         let input = Tensor::from_array(([1, 3, INPUT_SIZE, INPUT_SIZE], blob_from_image(&image, INPUT_MEAN, INPUT_STD)))?;
         let mut session = self.session.lock().unwrap();
+        let _gpu = GPU_LOCK.read().unwrap();
         let outputs = session.run(ort::inputs![input])?;
         let mut embedding = outputs[0].try_extract_tensor::<f32>()?.1.to_vec();
         normalize(&mut embedding);
