@@ -13,6 +13,7 @@ use crate::metadata;
 use crate::predictor::{self, predict_frame, predict_image};
 use crate::processors::frame::core::{Progress, get_frame_processors_modules, multi_process_frame};
 use crate::processors::frame::face_enhancer::FACE_ENHANCER_MODELS;
+use crate::processors::frame::face_swapper::FACE_SWAPPER_MODELS;
 use crate::ui;
 use crate::utilities::*;
 
@@ -30,6 +31,8 @@ struct Args {
     output_path: Option<String>,
     #[arg(help = "frame processors (choices: face_swapper, expression_restorer, face_enhancer, ...)", long, num_args = 1.., default_value = "face_swapper")]
     frame_processor: Vec<String>,
+    #[arg(help = "model used by the face swapper", long, default_value = "inswapper_128", value_parser = FACE_SWAPPER_MODELS)]
+    face_swapper_model: String,
     #[arg(help = "model used by the face enhancer", long, default_value = "gfpgan_1.4", value_parser = FACE_ENHANCER_MODELS)]
     face_enhancer_model: String,
     #[arg(help = "fidelity of the codeformer model, lower values change more", long, default_value_t = 0.5, value_name = "0-1")]
@@ -79,6 +82,7 @@ fn parse_args() {
     globals.target_path = args.target_path;
     globals.output_path = output_path;
     globals.frame_processors = args.frame_processor;
+    globals.face_swapper_model = args.face_swapper_model;
     globals.face_enhancer_model = args.face_enhancer_model;
     globals.face_enhancer_weight = args.face_enhancer_weight.clamp(0.0, 1.0);
     globals.keep_fps = args.keep_fps;

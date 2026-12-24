@@ -10,50 +10,64 @@ use crate::cv::{Matrix, blend, erode, gaussian_blur, get_region, invert_affine_t
 use crate::face_masker::mask_occlusions;
 use crate::typing::{Face, Frame};
 
-const INPUT_SIZE: usize = 128;
 const LATENT_SIZE: usize = 512;
 
 pub struct INSwapper {
     session: Mutex<Session>,
-    emap: Vec<f32>,
+    input_size: usize,
+    // hyperswap uses the embedding of the face as it is
+    emap: Option<Vec<f32>>,
 }
 
 impl INSwapper {
     pub fn new(model_path: &Path, execution_providers: &[String]) -> Result<Self> {
-        Ok(Self { emap: read_emap(model_path)?, session: Mutex::new(create_session(model_path, execution_providers)?) })
+        let is_hyperswap = model_path.to_string_lossy().contains("hyperswap");
+        Ok(Self {
+            session: Mutex::new(create_session(model_path, execution_providers)?),
+            input_size: if is_hyperswap { 256 } else { 128 },
+            emap: if is_hyperswap { None } else { Some(read_emap(model_path)?) },
+        })
     }
 
     pub fn get(&self, frame: &mut Frame, target_face: &Face, source_face: &Face) -> Result<()> {
         let Some(embedding) = &source_face.normed_embedding else { bail!("source face has no embedding") };
-        let (image, matrix) = norm_crop(frame, &target_face.kps, INPUT_SIZE);
-        let mut latent = vec![0f32; LATENT_SIZE];
-        for (value, row) in embedding.iter().zip(self.emap.chunks_exact(LATENT_SIZE)) {
-            latent.iter_mut().zip(row).for_each(|(latent, weight)| *latent += value * weight);
-        }
-        normalize(&mut latent);
-        let target = Tensor::from_array(([1, 3, INPUT_SIZE, INPUT_SIZE], blob_from_image(&image, 0.0, 255.0)))?;
+        let input_size = self.input_size;
+        let (image, matrix) = norm_crop(frame, &target_face.kps, input_size);
+        let latent = match &self.emap {
+            Some(emap) => {
+                let mut latent = vec![0f32; LATENT_SIZE];
+                for (value, row) in embedding.iter().zip(emap.chunks_exact(LATENT_SIZE)) {
+                    latent.iter_mut().zip(row).for_each(|(latent, weight)| *latent += value * weight);
+                }
+                normalize(&mut latent);
+                latent
+            }
+            None => embedding.clone(),
+        };
+        let (mean, std) = if self.emap.is_some() { (0.0, 255.0) } else { (127.5, 127.5) };
+        let target = Tensor::from_array(([1, 3, input_size, input_size], blob_from_image(&image, mean, std)))?;
         let source = Tensor::from_array(([1, LATENT_SIZE], latent))?;
-        let mut fake = vec![0f32; INPUT_SIZE * INPUT_SIZE * 3];
+        let mut fake = vec![0f32; input_size * input_size * 3];
         {
             let mut session = self.session.lock().unwrap();
             let _gpu = GPU_LOCK.read().unwrap();
             let outputs = session.run(ort::inputs!["target" => target, "source" => source])?;
             let (_, prediction) = outputs[0].try_extract_tensor::<f32>()?;
-            for (c, plane) in prediction.chunks_exact(INPUT_SIZE * INPUT_SIZE).enumerate() {
+            for (c, plane) in prediction.chunks_exact(input_size * input_size).enumerate() {
                 for (pixel, value) in fake.chunks_exact_mut(3).zip(plane) {
-                    pixel[c] = (value * 255.0).clamp(0.0, 255.0).trunc();
+                    pixel[c] = (value * std + mean).clamp(0.0, 255.0).trunc();
                 }
             }
         }
-        paste_back(frame, target_face, &fake, &invert_affine_transform(&matrix))
+        paste_back(frame, target_face, &fake, input_size, &invert_affine_transform(&matrix))
     }
 }
 
-fn paste_back(frame: &mut Frame, target_face: &Face, fake: &[f32], matrix: &Matrix) -> Result<()> {
-    let Some(region) = get_region(matrix, INPUT_SIZE, frame) else { return Ok(()) };
+fn paste_back(frame: &mut Frame, target_face: &Face, fake: &[f32], input_size: usize, matrix: &Matrix) -> Result<()> {
+    let Some(region) = get_region(matrix, input_size, frame) else { return Ok(()) };
     let (width, height) = (region.width, region.height);
-    let white = vec![255f32; INPUT_SIZE * INPUT_SIZE];
-    let mut mask = warp_affine::<1>(&white, INPUT_SIZE, INPUT_SIZE, matrix, region);
+    let white = vec![255f32; input_size * input_size];
+    let mut mask = warp_affine::<1>(&white, input_size, input_size, matrix, region);
     mask.iter_mut().filter(|value| **value > 20.0).for_each(|value| *value = 255.0);
     let (mut min_x, mut max_x, mut min_y, mut max_y) = (usize::MAX, 0, usize::MAX, 0);
     for (i, _) in mask.iter().enumerate().filter(|(_, value)| **value == 255.0) {
@@ -68,7 +82,7 @@ fn paste_back(frame: &mut Frame, target_face: &Face, fake: &[f32], matrix: &Matr
     let mut mask = gaussian_blur(&mask, width, height, 2 * (mask_size / 20).max(5) + 1);
     mask.iter_mut().for_each(|value| *value /= 255.0);
     mask_occlusions(frame, target_face, &mut mask, region)?;
-    let fake = warp_affine::<3>(fake, INPUT_SIZE, INPUT_SIZE, matrix, region);
+    let fake = warp_affine::<3>(fake, input_size, input_size, matrix, region);
     blend(frame, &fake, &mask, region);
     Ok(())
 }

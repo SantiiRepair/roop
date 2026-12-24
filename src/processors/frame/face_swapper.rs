@@ -12,24 +12,27 @@ use crate::insightface::inswapper::INSwapper;
 use crate::typing::{Face, Frame};
 use crate::utilities::{conditional_download, is_image, is_video, resolve_relative_path};
 
-static FACE_SWAPPER: Mutex<Option<Arc<INSwapper>>> = Mutex::new(None);
+static FACE_SWAPPER: Mutex<Option<(String, Arc<INSwapper>)>> = Mutex::new(None);
+pub const FACE_SWAPPER_MODELS: [&str; 2] = ["inswapper_128", "hyperswap_1a_256"];
 const NAME: &str = "ROOP.FACE-SWAPPER";
 
 pub struct FaceSwapper;
 
-// half precision is faster on the gpu
-fn get_model_name() -> &'static str {
-    if globals::get().execution_providers.iter().any(|provider| provider == "dml") { "inswapper_128_fp16" } else { "inswapper_128" }
+fn get_model_name() -> String {
+    let globals = globals::get();
+    // half precision is faster on the gpu
+    if globals.face_swapper_model == "inswapper_128" && globals.execution_providers.iter().any(|provider| provider == "dml") { "inswapper_128_fp16".into() } else { globals.face_swapper_model.clone() }
 }
 
 fn get_face_swapper() -> Result<Arc<INSwapper>> {
+    let model = get_model_name();
     let mut face_swapper = FACE_SWAPPER.lock().unwrap();
-    if face_swapper.is_none() {
-        let model_path = resolve_relative_path(&format!("models/{}.onnx", get_model_name()));
+    if face_swapper.as_ref().is_none_or(|(name, _)| *name != model) {
+        let model_path = resolve_relative_path(&format!("models/{model}.onnx"));
         let execution_providers = globals::get().execution_providers.clone();
-        *face_swapper = Some(Arc::new(INSwapper::new(&model_path, &execution_providers)?));
+        *face_swapper = Some((model, Arc::new(INSwapper::new(&model_path, &execution_providers)?)));
     }
-    Ok(face_swapper.clone().unwrap())
+    Ok(face_swapper.as_ref().unwrap().1.clone())
 }
 
 fn swap_face(source_face: &Face, target_face: &Face, temp_frame: &mut Frame) -> Result<()> {
@@ -44,7 +47,9 @@ impl FrameProcessor for FaceSwapper {
     fn pre_check(&self) -> Result<()> {
         face_masker::pre_check()?;
         let download_directory_path = resolve_relative_path("models");
-        conditional_download(&download_directory_path, &[&format!("https://github.com/facefusion/facefusion-assets/releases/download/models-3.0.0/{}.onnx", get_model_name())])
+        let model = get_model_name();
+        let release = if model.starts_with("hyperswap") { "models-3.3.0" } else { "models-3.0.0" };
+        conditional_download(&download_directory_path, &[&format!("https://github.com/facefusion/facefusion-assets/releases/download/{release}/{model}.onnx")])
     }
 
     fn pre_start(&self) -> Result<bool> {

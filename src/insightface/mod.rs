@@ -1,6 +1,7 @@
 pub mod arcface;
 pub mod face_align;
 pub mod inswapper;
+pub mod onnx;
 pub mod retinaface;
 
 use anyhow::{Result, anyhow};
@@ -27,6 +28,10 @@ pub fn create_session(model_path: &Path, execution_providers: &[String]) -> Resu
         // memory pattern is not supported by directml
         builder = builder.with_memory_pattern(false).map_err(|error| anyhow!("{error}"))?;
         builder = builder.with_execution_providers([provider]).map_err(|error| anyhow!("{error}"))?;
+    }
+    if model_path.to_string_lossy().contains("hyperswap") {
+        let model = onnx::cast_instance_normalization(&std::fs::read(model_path)?)?;
+        return Ok(builder.commit_from_memory(&model)?);
     }
     Ok(builder.commit_from_file(model_path)?)
 }

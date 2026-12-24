@@ -56,6 +56,7 @@ roop.exe [options]
 -t TARGET_PATH, --target TARGET_PATH                                       select an target image or video
 -o OUTPUT_PATH, --output OUTPUT_PATH                                       select output file or directory
 --frame-processor FRAME_PROCESSOR [FRAME_PROCESSOR ...]                    frame processors (choices: face_swapper, expression_restorer, face_enhancer, ...)
+--face-swapper-model {inswapper_128,hyperswap_1a_256}                      model used by the face swapper
 --face-enhancer-model {gfpgan_1.4,codeformer}                              model used by the face enhancer
 --face-enhancer-weight [0-1]                                               fidelity of the codeformer model, lower values change more
 --keep-fps                                                                 keep target fps
@@ -80,6 +81,10 @@ roop.exe [options]
 
 Without arguments the interface is started.
 
+<img src=".github/screenshot.webp" alt="Interface with the source and target on top, the face, enhancer and output options below" width="450">
+
+<sub>The faces in the screenshot are AI-generated.</sub>
+
 
 ### Headless
 
@@ -99,6 +104,7 @@ Using the `-s/--source`, `-t/--target` and `-o/--output` argument will run the p
 - The source can be several images or a video of the same person, the face is averaged to get a better likeness than from a single bad image
 - Objects in front of the face can be kept using `--mask-occlusions`
 - The same mask is used for faces turned to the side, so the swapped face keeps their outline
+- `face_swapper` can use HyperSwap instead of inswapper, which is sharper and follows the expression better, but the likeness is lower
 - Pores and grain of the original skin can be kept using `--keep-texture`, which looks less like plastic
 - `expression_restorer` follows the expression of the target more closely, but it is slow and the likeness is a bit lower
 
@@ -119,6 +125,7 @@ This port is released under the [GPL-3.0](LICENSE), the license of the original.
 Our software uses a lot of third party libraries as well pre-trained models. The users should keep in mind that these third party components have their own license and terms, therefore our license is not being applied.
 
 - [insightface](https://github.com/deepinsight/insightface#license) models are for non-commercial research purposes only
+- [HyperSwap](https://huggingface.co/facefusion/models-3.3.0) is licensed under ResearchRAIL
 - [CodeFormer](https://github.com/sczhou/CodeFormer/blob/master/LICENSE) is for non-commercial use only
 - [open_nsfw](https://github.com/yahoo/open_nsfw/blob/master/LICENSE.md) is licensed under BSD-2-Clause
 - [GFPGAN](https://github.com/TencentARC/GFPGAN/blob/master/LICENSE) is licensed under Apache 2.0, except for its third party components

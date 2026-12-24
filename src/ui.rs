@@ -16,6 +16,7 @@ use crate::metadata;
 use crate::predictor::{clear_predictor, predict_frame};
 use crate::processors::frame::core::{Progress, get_frame_processors_modules};
 use crate::processors::frame::face_enhancer::FACE_ENHANCER_MODELS;
+use crate::processors::frame::face_swapper::FACE_SWAPPER_MODELS;
 use crate::settings::{get_settings, load_settings, save_settings};
 use crate::typing::Frame;
 use crate::utilities::{is_image, is_video, read_image};
@@ -502,14 +503,28 @@ fn button(ui: &mut Ui, theme: &Theme, rect: Rect, text: &str, enabled: bool) -> 
 }
 
 fn switch(ui: &mut Ui, theme: &Theme, position: Pos2, text: &str, value: bool, enabled: bool) -> bool {
-    let rect = Rect::from_min_size(position, Vec2::new(200.0, 24.0));
+    let galley = ui.painter().layout_no_wrap(text.into(), FontId::proportional(14.0), theme.text);
+    let rect = Rect::from_min_size(position, Vec2::new(44.0 + galley.size().x, 24.0));
     let response = ui.allocate_rect(rect, if enabled { Sense::click() } else { Sense::hover() });
     let progress = ui.ctx().animate_bool(response.id, value);
     let track = Rect::from_min_size(position + Vec2::new(0.0, 3.0), Vec2::new(36.0, 18.0));
     ui.painter().rect_filled(track, 9.0, if value { theme.button } else { theme.switch });
     ui.painter().circle_filled(Pos2::new(egui::lerp(track.left() + 9.0..=track.right() - 9.0, progress), track.center().y), 7.0, theme.switch_button);
-    ui.painter().text(Pos2::new(track.right() + 8.0, track.center().y), Align2::LEFT_CENTER, text, FontId::proportional(14.0), theme.text);
+    ui.painter().galley(Pos2::new(track.right() + 8.0, track.center().y - galley.size().y / 2.0), galley, theme.text);
     enabled && response.on_hover_cursor(egui::CursorIcon::PointingHand).clicked()
+}
+
+fn combo(ui: &mut Ui, rect: Rect, id: &str, value: &mut String, names: &[&str], enabled: bool) -> bool {
+    let mut changed = false;
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+    child.add_enabled_ui(enabled, |ui| {
+        egui::ComboBox::from_id_salt(id).width(rect.width()).selected_text(value.clone()).show_ui(ui, |ui| {
+            for name in names {
+                changed |= ui.selectable_value(value, name.to_string(), *name).changed();
+            }
+        });
+    });
+    changed
 }
 
 fn drop_area(ui: &mut Ui, theme: &Theme, rect: Rect, texture: &Option<TextureHandle>) {
@@ -550,98 +565,89 @@ impl eframe::App for Root {
             }
         }
 
-        let values = {
-            let globals = globals::get();
-            [globals.keep_fps, globals.keep_frames, globals.skip_audio, globals.many_faces]
-        };
         let position = |x, y| place(area, x, y, 0.0, 0.0).min;
-        if switch(ui, &theme, position(0.1, 0.545), "Keep target fps", values[0], idle) {
-            globals::set().keep_fps = !values[0];
+        for (x, text) in [(0.05, "Face"), (0.36, "Enhancer"), (0.65, "Output")] {
+            ui.painter().text(position(x, 0.54), Align2::LEFT_CENTER, text, FontId::proportional(16.0), theme.text);
         }
-        if switch(ui, &theme, position(0.1, 0.585), "Keep temporary frames", values[1], idle) {
-            globals::set().keep_frames = !values[1];
-        }
-        if switch(ui, &theme, position(0.6, 0.545), "Skip target audio", values[2], idle) {
-            globals::set().skip_audio = !values[2];
-        }
-        if switch(ui, &theme, position(0.6, 0.585), "Many faces", values[3], idle) {
-            globals::set().many_faces = !values[3];
-            if self.preview {
-                self.update_preview();
-            }
-        }
+        let mut changed = false;
 
-        let mut model = globals::get().face_enhancer_model.clone();
-        let enhance = globals::get().frame_processors.iter().any(|frame_processor| frame_processor == "face_enhancer");
-        if switch(ui, &theme, position(0.1, 0.625), "Enhance face", enhance, idle) {
-            let mut globals = globals::set();
-            globals.frame_processors.retain(|frame_processor| frame_processor != "face_enhancer");
-            if !enhance {
-                globals.frame_processors.push("face_enhancer".into());
-            }
-            drop(globals);
-            if self.preview {
-                self.update_preview();
-            }
+        // face
+        let (mut swapper_model, many_faces, mask_occlusions, keep_texture) = {
+            let globals = globals::get();
+            (globals.face_swapper_model.clone(), globals.many_faces, globals.mask_occlusions, globals.keep_texture)
+        };
+        if combo(ui, place(area, 0.05, 0.562, 0.27, 0.035), "face_swapper_model", &mut swapper_model, &FACE_SWAPPER_MODELS, idle) {
+            globals::set().face_swapper_model = swapper_model;
+            changed = true;
         }
-        if enhance {
-            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(place(area, 0.6, 0.625, 0.3, 0.035)));
-            child.add_enabled_ui(idle, |ui| {
-                egui::ComboBox::from_id_salt("face_enhancer_model").selected_text(model.clone()).show_ui(ui, |ui| {
-                    for name in FACE_ENHANCER_MODELS {
-                        if ui.selectable_value(&mut model, name.into(), name).changed() {
-                            globals::set().face_enhancer_model = name.into();
-                            if self.preview {
-                                self.update_preview();
-                            }
-                        }
-                    }
-                });
-            });
+        if switch(ui, &theme, position(0.05, 0.602), "Many faces", many_faces, idle) {
+            globals::set().many_faces = !many_faces;
+            changed = true;
         }
-
-        let mask_occlusions = globals::get().mask_occlusions;
-        if switch(ui, &theme, position(0.1, 0.665), "Mask occlusions", mask_occlusions, idle) {
+        if switch(ui, &theme, position(0.05, 0.638), "Mask occlusions", mask_occlusions, idle) {
             globals::set().mask_occlusions = !mask_occlusions;
-            if self.preview {
-                self.update_preview();
-            }
+            changed = true;
         }
-
+        if switch(ui, &theme, position(0.05, 0.674), "Keep skin texture", keep_texture, idle) {
+            globals::set().keep_texture = !keep_texture;
+            changed = true;
+        }
         let restore = globals::get().frame_processors.iter().any(|frame_processor| frame_processor == "expression_restorer");
-        if switch(ui, &theme, position(0.1, 0.705), "Restore expression", restore, idle) {
+        if switch(ui, &theme, position(0.05, 0.71), "Restore expression", restore, idle) {
             let mut globals = globals::set();
             globals.frame_processors.retain(|frame_processor| frame_processor != "expression_restorer");
             if !restore {
                 // the face is enhanced afterwards
                 globals.frame_processors.insert(1, "expression_restorer".into());
             }
-            drop(globals);
-            if self.preview {
-                self.update_preview();
-            }
+            changed = true;
         }
 
-        let keep_texture = globals::get().keep_texture;
-        if switch(ui, &theme, position(0.6, 0.665), "Keep skin texture", keep_texture, idle) {
-            globals::set().keep_texture = !keep_texture;
-            if self.preview {
-                self.update_preview();
+        // enhancer
+        let (mut enhancer_model, mut weight) = {
+            let globals = globals::get();
+            (globals.face_enhancer_model.clone(), globals.face_enhancer_weight)
+        };
+        let enhance = globals::get().frame_processors.iter().any(|frame_processor| frame_processor == "face_enhancer");
+        if switch(ui, &theme, position(0.36, 0.566), "Enhance face", enhance, idle) {
+            let mut globals = globals::set();
+            globals.frame_processors.retain(|frame_processor| frame_processor != "face_enhancer");
+            if !enhance {
+                globals.frame_processors.push("face_enhancer".into());
             }
+            changed = true;
+        }
+        let adjustable = enhance && enhancer_model == "codeformer";
+        if combo(ui, place(area, 0.36, 0.602, 0.25, 0.035), "face_enhancer_model", &mut enhancer_model, &FACE_ENHANCER_MODELS, idle && enhance) {
+            globals::set().face_enhancer_model = enhancer_model;
+            changed = true;
+        }
+        let color = if adjustable { theme.text } else { theme.text.gamma_multiply(0.5) };
+        ui.painter().text(position(0.36, 0.657), Align2::LEFT_CENTER, "Fidelity", FontId::proportional(14.0), color);
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(place(area, 0.36, 0.674, 0.25, 0.035)));
+        child.spacing_mut().slider_width = area.width() * 0.25 - 50.0;
+        if child.add_enabled(idle && adjustable, egui::Slider::new(&mut weight, 0.0..=1.0).fixed_decimals(2)).changed() {
+            globals::set().face_enhancer_weight = weight;
+            changed = true;
         }
 
-        if enhance && model == "codeformer" {
-            let area = place(area, 0.1, 0.815, 0.8, 0.03);
-            ui.painter().text(area.left_center(), Align2::LEFT_CENTER, "Fidelity", FontId::proportional(14.0), theme.text);
-            let mut weight = globals::get().face_enhancer_weight;
-            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(area.with_min_x(area.left() + 70.0)));
-            child.spacing_mut().slider_width = area.width() - 130.0;
-            if child.add_enabled(idle, egui::Slider::new(&mut weight, 0.0..=1.0).fixed_decimals(2)).changed() {
-                globals::set().face_enhancer_weight = weight;
-                if self.preview {
-                    self.update_preview();
-                }
-            }
+        // output
+        let (keep_fps, skip_audio, keep_frames) = {
+            let globals = globals::get();
+            (globals.keep_fps, globals.skip_audio, globals.keep_frames)
+        };
+        if switch(ui, &theme, position(0.65, 0.566), "Keep target fps", keep_fps, idle) {
+            globals::set().keep_fps = !keep_fps;
+        }
+        if switch(ui, &theme, position(0.65, 0.602), "Skip target audio", skip_audio, idle) {
+            globals::set().skip_audio = !skip_audio;
+        }
+        if switch(ui, &theme, position(0.65, 0.638), "Keep temporary frames", keep_frames, idle) {
+            globals::set().keep_frames = !keep_frames;
+        }
+
+        if changed && self.preview {
+            self.update_preview();
         }
 
         let settings = get_settings();
@@ -650,17 +656,17 @@ impl eframe::App for Root {
             self.settings = settings;
         }
 
-        if button(ui, &theme, place(area, 0.15, 0.75, 0.2, 0.05), "Start", idle) {
+        if button(ui, &theme, place(area, 0.15, 0.775, 0.2, 0.05), "Start", idle) {
             self.select_output_path();
         }
-        if button(ui, &theme, place(area, 0.4, 0.75, 0.2, 0.05), if idle { "Destroy" } else { "Cancel" }, true) {
+        if button(ui, &theme, place(area, 0.4, 0.775, 0.2, 0.05), if idle { "Destroy" } else { "Cancel" }, true) {
             if idle {
                 context.send_viewport_cmd(egui::ViewportCommand::Close);
             } else {
                 CANCEL.store(true, Ordering::Relaxed);
             }
         }
-        if button(ui, &theme, place(area, 0.65, 0.75, 0.2, 0.05), "Preview", idle) {
+        if button(ui, &theme, place(area, 0.65, 0.775, 0.2, 0.05), "Preview", idle) {
             self.toggle_preview();
         }
 

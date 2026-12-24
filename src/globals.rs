@@ -7,6 +7,7 @@ pub struct Globals {
     pub output_path: Option<String>,
     pub headless: bool,
     pub frame_processors: Vec<String>,
+    pub face_swapper_model: String,
     pub face_enhancer_model: String,
     pub face_enhancer_weight: f64,
     pub keep_fps: bool,
