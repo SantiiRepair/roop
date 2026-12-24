@@ -12,11 +12,12 @@ use crate::utilities::{conditional_download, resolve_relative_path};
 static FACE_OCCLUDER: Mutex<Option<Arc<Mutex<Session>>>> = Mutex::new(None);
 const MASK_SIZE: usize = 256;
 const MASK_BLUR: usize = 13;
+const TURN_START: f32 = 35.0;
+const TURN_END: f32 = 55.0;
+const NOSE_RATIO: f32 = 0.45;
+const EYES_RATIO: f32 = 0.96;
 
 pub fn pre_check() -> Result<()> {
-    if !globals::get().mask_occlusions {
-        return Ok(());
-    }
     let download_directory_path = resolve_relative_path("models");
     conditional_download(&download_directory_path, &["https://github.com/facefusion/facefusion-assets/releases/download/models-3.1.0/xseg_1.onnx"])
 }
@@ -49,8 +50,25 @@ fn get_mask_template() -> [[f64; 2]; 5] {
     FACE_TEMPLATE.map(|point| point.map(|value| value * MASK_SIZE as f64 / 512.0))
 }
 
+// position of the nose and distance of the eyes compared to the height of the face
+fn get_turn_angle(face: &Face) -> f32 {
+    let [left_eye, right_eye, nose, left_mouth, right_mouth] = face.kps;
+    let middle = |a: [f32; 2], b: [f32; 2]| [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
+    let (eyes, mouth) = (middle(left_eye, right_eye), middle(left_mouth, right_mouth));
+    let distance = (right_eye[0] - left_eye[0]).hypot(right_eye[1] - left_eye[1]).max(f32::EPSILON);
+    let axis = [(right_eye[0] - left_eye[0]) / distance, (right_eye[1] - left_eye[1]) / distance];
+    let down = [mouth[0] - eyes[0], mouth[1] - eyes[1]];
+    let height = (axis[0] * down[1] - axis[1] * down[0]).abs().max(f32::EPSILON);
+    let nose = [nose[0] - eyes[0], nose[1] - eyes[1]];
+    let position = (nose[0] * down[0] + nose[1] * down[1]) / (down[0] * down[0] + down[1] * down[1]).max(f32::EPSILON);
+    let offset = (nose[0] - down[0] * position) * axis[0] + (nose[1] - down[1] * position) * axis[1];
+    (offset.abs() / height / NOSE_RATIO).atan2(distance / height / EYES_RATIO).to_degrees()
+}
+
 pub fn mask_occlusions(frame: &Frame, face: &Face, mask: &mut [f32], region: Region) -> Result<()> {
-    if !globals::get().mask_occlusions {
+    // the swapped face does not fit the outline of a turned face
+    let weight = if globals::get().mask_occlusions { 1.0 } else { ((get_turn_angle(face) - TURN_START) / (TURN_END - TURN_START)).clamp(0.0, 1.0) };
+    if weight == 0.0 {
         return Ok(());
     }
     if face.occlusion_mask.get().is_none() {
@@ -58,6 +76,6 @@ pub fn mask_occlusions(frame: &Frame, face: &Face, mask: &mut [f32], region: Reg
     }
     let matrix = invert_affine_transform(&estimate_transform(&face.kps, &get_mask_template()));
     let occlusion_mask = warp_affine::<1>(face.occlusion_mask.get().unwrap(), MASK_SIZE, MASK_SIZE, &matrix, region);
-    mask.iter_mut().zip(occlusion_mask).for_each(|(value, occlusion)| *value *= occlusion);
+    mask.iter_mut().zip(occlusion_mask).for_each(|(value, occlusion)| *value *= 1.0 - weight * (1.0 - occlusion));
     Ok(())
 }
