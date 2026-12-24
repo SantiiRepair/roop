@@ -1,0 +1,18 @@
+mod capturer;
+mod core;
+mod cv;
+mod face_analyser;
+mod face_reference;
+mod globals;
+mod insightface;
+mod metadata;
+mod predictor;
+mod processors;
+mod settings;
+mod typing;
+mod ui;
+mod utilities;
+
+fn main() {
+    core::run();
+}

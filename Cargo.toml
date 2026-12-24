@@ -1,0 +1,25 @@
+[package]
+name = "roop"
+version = "2.0.0"
+edition = "2024"
+description = "rust port of roop"
+license = "GPL-3.0-only"
+default-run = "roop"
+
+[[bin]]
+name = "roop"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+eframe = { version = "0.35.0", default-features = false, features = ["default_fonts", "glow"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp", "gif", "tiff"] }
+ndarray = "0.17"
+ort = { version = "=2.0.0-rc.15", features = ["directml"] }
+rayon = "1"
+rfd = "0.18"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
