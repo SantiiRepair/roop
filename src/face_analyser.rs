@@ -54,23 +54,40 @@ pub fn get_one_face(frame: &Frame, position: i32) -> Result<Option<Face>> {
 }
 
 pub fn get_many_faces(frame: &Frame) -> Result<Vec<Face>> {
+    let mut many_faces = get_face_candidates(frame)?;
+    many_faces.retain(Face::is_confident);
+    Ok(many_faces)
+}
+
+pub fn get_face_candidates(frame: &Frame) -> Result<Vec<Face>> {
     // processors keep the position of the faces
-    if let Some(many_faces) = frame.faces.get() {
-        return Ok(many_faces.clone());
+    if let Some(faces) = frame.faces.get() {
+        return Ok(faces.clone());
     }
-    let many_faces = get_face_analyser()?.detection.detect(frame)?;
-    Ok(frame.faces.get_or_init(|| many_faces).clone())
+    let face_analyser = get_face_analyser()?;
+    let mut faces = face_analyser.detection.detect(frame)?;
+    for face in &mut faces {
+        face_analyser.detection.align(frame, face)?;
+    }
+    Ok(frame.faces.get_or_init(|| faces).clone())
+}
+
+pub fn recognize_face(frame: &Frame, face: &mut Face) -> Result<()> {
+    get_face_analyser()?.recognition.get(frame, face)
+}
+
+pub fn get_face_distance(face: &Face, reference_face: &Face) -> f32 {
+    match (&face.normed_embedding, &reference_face.normed_embedding) {
+        (Some(embedding), Some(reference_embedding)) => embedding.iter().zip(reference_embedding).map(|(a, b)| (a - b).powi(2)).sum(),
+        _ => f32::MAX,
+    }
 }
 
 pub fn find_similar_face(frame: &Frame, reference_face: &Face) -> Result<Option<Face>> {
-    let face_analyser = get_face_analyser()?;
     for mut face in get_many_faces(frame)? {
-        face_analyser.recognition.get(frame, &mut face)?;
-        if let (Some(embedding), Some(reference_embedding)) = (&face.normed_embedding, &reference_face.normed_embedding) {
-            let distance: f32 = embedding.iter().zip(reference_embedding).map(|(a, b)| (a - b).powi(2)).sum();
-            if distance < globals::get().similar_face_distance {
-                return Ok(Some(face));
-            }
+        recognize_face(frame, &mut face)?;
+        if get_face_distance(&face, reference_face) < globals::get().similar_face_distance {
+            return Ok(Some(face));
         }
     }
     Ok(None)

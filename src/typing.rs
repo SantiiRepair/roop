@@ -1,4 +1,4 @@
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 #[derive(Clone, Debug)]
 pub struct Frame {
@@ -6,6 +6,7 @@ pub struct Frame {
     pub height: usize,
     pub data: Vec<u8>,
     pub faces: OnceLock<Vec<Face>>,
+    pub target_face: OnceLock<Option<Face>>,
 }
 
 impl Frame {
@@ -14,7 +15,7 @@ impl Frame {
     }
 
     pub fn from_data(width: usize, height: usize, data: Vec<u8>) -> Self {
-        Self { width, height, data, faces: OnceLock::new() }
+        Self { width, height, data, faces: OnceLock::new(), target_face: OnceLock::new() }
     }
 }
 
@@ -24,4 +25,11 @@ pub struct Face {
     pub kps: [[f32; 2]; 5],
     pub det_score: f32,
     pub normed_embedding: Option<Vec<f32>>,
+    pub occlusion_mask: Arc<OnceLock<Vec<f32>>>,
+}
+
+impl Face {
+    pub fn is_confident(&self) -> bool {
+        self.det_score >= 0.5
+    }
 }

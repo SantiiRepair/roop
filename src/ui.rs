@@ -543,16 +543,16 @@ impl eframe::App for Root {
             [globals.keep_fps, globals.keep_frames, globals.skip_audio, globals.many_faces]
         };
         let position = |x, y| place(area, x, y, 0.0, 0.0).min;
-        if switch(ui, &theme, position(0.1, 0.6), "Keep target fps", values[0], idle) {
+        if switch(ui, &theme, position(0.1, 0.56), "Keep target fps", values[0], idle) {
             globals::set().keep_fps = !values[0];
         }
-        if switch(ui, &theme, position(0.1, 0.65), "Keep temporary frames", values[1], idle) {
+        if switch(ui, &theme, position(0.1, 0.61), "Keep temporary frames", values[1], idle) {
             globals::set().keep_frames = !values[1];
         }
-        if switch(ui, &theme, position(0.6, 0.6), "Skip target audio", values[2], idle) {
+        if switch(ui, &theme, position(0.6, 0.56), "Skip target audio", values[2], idle) {
             globals::set().skip_audio = !values[2];
         }
-        if switch(ui, &theme, position(0.6, 0.65), "Many faces", values[3], idle) {
+        if switch(ui, &theme, position(0.6, 0.61), "Many faces", values[3], idle) {
             globals::set().many_faces = !values[3];
             if self.preview {
                 self.update_preview();
@@ -561,7 +561,7 @@ impl eframe::App for Root {
 
         let mut model = globals::get().face_enhancer_model.clone();
         let enhance = globals::get().frame_processors.iter().any(|frame_processor| frame_processor == "face_enhancer");
-        if switch(ui, &theme, position(0.1, 0.7), "Enhance face", enhance, idle) {
+        if switch(ui, &theme, position(0.1, 0.66), "Enhance face", enhance, idle) {
             let mut globals = globals::set();
             globals.frame_processors.retain(|frame_processor| frame_processor != "face_enhancer");
             if !enhance {
@@ -573,7 +573,7 @@ impl eframe::App for Root {
             }
         }
         if enhance {
-            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(place(area, 0.6, 0.7, 0.3, 0.035)));
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(place(area, 0.6, 0.66, 0.3, 0.035)));
             child.add_enabled_ui(idle, |ui| {
                 egui::ComboBox::from_id_salt("face_enhancer_model").selected_text(model.clone()).show_ui(ui, |ui| {
                     for name in FACE_ENHANCER_MODELS {
@@ -586,6 +586,14 @@ impl eframe::App for Root {
                     }
                 });
             });
+        }
+
+        let mask_occlusions = globals::get().mask_occlusions;
+        if switch(ui, &theme, position(0.1, 0.71), "Mask occlusions", mask_occlusions, idle) {
+            globals::set().mask_occlusions = !mask_occlusions;
+            if self.preview {
+                self.update_preview();
+            }
         }
 
         if enhance && model == "codeformer" {

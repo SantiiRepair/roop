@@ -6,6 +6,7 @@ use super::core::FrameProcessor;
 use crate::core::update_status;
 use crate::cv::{blend, gaussian_blur, get_region, invert_affine_transform, warp_affine, warp_frame};
 use crate::face_analyser::get_many_faces;
+use crate::face_masker::{self, mask_occlusions};
 use crate::globals;
 use crate::insightface::{blob_from_image, create_session, face_align::estimate_transform};
 use crate::typing::{Face, Frame};
@@ -16,7 +17,7 @@ static FACE_MASK: LazyLock<Vec<f32>> = LazyLock::new(create_face_mask);
 pub const FACE_ENHANCER_MODELS: [&str; 2] = ["gfpgan_1.4", "codeformer"];
 const NAME: &str = "ROOP.FACE-ENHANCER";
 const FACE_SIZE: usize = 512;
-const FACE_TEMPLATE: [[f64; 2]; 5] = [[192.98138, 239.94708], [318.90277, 240.1936], [256.63416, 314.01935], [201.26117, 371.41043], [313.08905, 371.15118]];
+pub const FACE_TEMPLATE: [[f64; 2]; 5] = [[192.98138, 239.94708], [318.90277, 240.1936], [256.63416, 314.01935], [201.26117, 371.41043], [313.08905, 371.15118]];
 const FACE_EDGE: usize = 25;
 const BORDER_COLOR: [u8; 3] = [132, 133, 135];
 const MIN_EYE_DISTANCE: f32 = 5.0;
@@ -69,7 +70,8 @@ fn enhance_face(target_face: &Face, temp_frame: &mut Frame) -> Result<()> {
     }
     let inverse_matrix = invert_affine_transform(&matrix);
     let Some(region) = get_region(&inverse_matrix, FACE_SIZE, temp_frame) else { return Ok(()) };
-    let mask = warp_affine::<1>(&FACE_MASK, FACE_SIZE, FACE_SIZE, &inverse_matrix, region);
+    let mut mask = warp_affine::<1>(&FACE_MASK, FACE_SIZE, FACE_SIZE, &inverse_matrix, region);
+    mask_occlusions(temp_frame, target_face, &mut mask, region)?;
     let enhanced_face = warp_affine::<3>(&enhanced_face, FACE_SIZE, FACE_SIZE, &inverse_matrix, region);
     blend(temp_frame, &enhanced_face, &mask, region);
     Ok(())
@@ -85,6 +87,7 @@ impl FrameProcessor for FaceEnhancer {
         if !FACE_ENHANCER_MODELS.contains(&model.as_str()) {
             bail!("Face enhancer model {model} not found.");
         }
+        face_masker::pre_check()?;
         let download_directory_path = resolve_relative_path("models");
         conditional_download(&download_directory_path, &[&format!("https://github.com/facefusion/facefusion-assets/releases/download/models-3.0.0/{model}.onnx")])
     }
@@ -99,7 +102,12 @@ impl FrameProcessor for FaceEnhancer {
     }
 
     fn process_frame(&self, _source_face: &Face, _reference_face: Option<&Face>, temp_frame: &mut Frame) -> Result<()> {
-        for target_face in get_many_faces(temp_frame)? {
+        let mut many_faces = get_many_faces(temp_frame)?;
+        if let Some(Some(target_face)) = temp_frame.target_face.get() {
+            many_faces.retain(|face| face.bbox != target_face.bbox);
+            many_faces.push(target_face.clone());
+        }
+        for target_face in many_faces {
             enhance_face(&target_face, temp_frame)?;
         }
         Ok(())

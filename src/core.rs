@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use crate::capturer::{Capture, get_video_frame_total};
 use crate::face_analyser::{self, get_one_face};
 use crate::face_reference::{get_face_reference, set_face_reference};
+use crate::face_tracker::FaceTracker;
 use crate::globals;
 use crate::metadata;
 use crate::predictor::{self, predict_frame, predict_image};
@@ -39,6 +40,8 @@ struct Args {
     skip_audio: bool,
     #[arg(help = "process every face", long)]
     many_faces: bool,
+    #[arg(help = "keep objects in front of the face", long)]
+    mask_occlusions: bool,
     #[arg(help = "position of the reference face", long, default_value_t = 0, allow_negative_numbers = true)]
     reference_face_position: i32,
     #[arg(help = "number of the reference frame", long, default_value_t = 0)]
@@ -78,6 +81,7 @@ fn parse_args() {
     globals.keep_frames = args.keep_frames;
     globals.skip_audio = args.skip_audio;
     globals.many_faces = args.many_faces;
+    globals.mask_occlusions = args.mask_occlusions;
     globals.reference_face_position = args.reference_face_position;
     globals.reference_frame_number = args.reference_frame_number;
     globals.similar_face_distance = args.similar_face_distance;
@@ -213,13 +217,19 @@ fn process() -> Result<bool> {
     let total = (get_video_frame_total(&target_path) as f64 / target_fps * fps).round() as usize;
     let temp_directory_path = get_temp_directory_path(&target_path);
     // process frame
+    let face_tracker = FaceTracker::default();
     let mut video = None;
     let frames = multi_process_frame(
         globals.execution_threads,
         total,
         &CANCEL,
         || capture.read(),
-        |index, mut temp_frame| {
+        |index, mut temp_frame, stop| {
+            if let Some(reference_face) = &reference_face
+                && !globals.many_faces
+            {
+                temp_frame.target_face = face_tracker.track_face(index, &temp_frame, reference_face, stop)?.into();
+            }
             if index % PREDICT_INTERVAL == 0 && predict_frame(&temp_frame)? {
                 bail!("Target is not allowed: inappropriate content detected.");
             }

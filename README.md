@@ -27,6 +27,8 @@ Measured on Windows 11 with an RTX 4060 Laptop and an i7-13700HX. Both use their
 
 Using the face enhancer on a similar video, this port processed around 12 frames/s with GFPGAN and 5 frames/s with CodeFormer.
 
+With `--mask-occlusions` the benchmark video ran at 29.3 frames/s instead of 39.9, in a single run.
+
 
 ## Installation
 
@@ -60,6 +62,7 @@ roop.exe [options]
 --keep-frames                                                              keep temporary frames
 --skip-audio                                                               skip target audio
 --many-faces                                                               process every face
+--mask-occlusions                                                          keep objects in front of the face
 --reference-face-position REFERENCE_FACE_POSITION                          position of the reference face
 --reference-frame-number REFERENCE_FRAME_NUMBER                            number of the reference frame
 --similar-face-distance SIMILAR_FACE_DISTANCE                              face distance used for recognition
@@ -90,6 +93,9 @@ Using the `-s/--source`, `-t/--target` and `-o/--output` argument will run the p
 - Outputs contain metadata that marks them as AI-generated
 - The interface remembers the last settings, they are ignored when the program is started with arguments
 - `face_enhancer` uses GFPGAN by default and CodeFormer as an alternative
+- The face is tracked between frames, so it is not lost as easily when it turns away
+- Tilted faces are detected again upright and the movement of the face is smoothed, which reduces distortion and flickering
+- Objects in front of the face can be kept using `--mask-occlusions`
 
 
 ## Disclaimer
@@ -111,6 +117,7 @@ Our software uses a lot of third party libraries as well pre-trained models. The
 - [CodeFormer](https://github.com/sczhou/CodeFormer/blob/master/LICENSE) is for non-commercial use only
 - [open_nsfw](https://github.com/yahoo/open_nsfw/blob/master/LICENSE.md) is licensed under BSD-2-Clause
 - [GFPGAN](https://github.com/TencentARC/GFPGAN/blob/master/LICENSE) is licensed under Apache 2.0, except for its third party components
+- [XSeg](https://github.com/iperov/DeepFaceLab) from DeepFaceLab is licensed under GPL-3.0
 
 
 ## Credits

@@ -38,7 +38,7 @@ pub fn multi_process_frame(
     total: usize,
     cancel: &AtomicBool,
     mut read: impl FnMut() -> Result<Option<Frame>> + Send,
-    process: impl Fn(usize, Frame) -> Result<Frame> + Sync,
+    process: impl Fn(usize, Frame, &AtomicBool) -> Result<Frame> + Sync,
     mut write: impl FnMut(usize, Frame) -> Result<()>,
     mut update: impl FnMut(Progress),
 ) -> Result<usize> {
@@ -75,7 +75,7 @@ pub fn multi_process_frame(
                 loop {
                     let received = frame_receiver.lock().unwrap().recv();
                     let Ok((index, frame)) = received else { break };
-                    if stop.load(Ordering::Relaxed) || result_sender.send(process(index, frame).map(|frame| (index, frame))).is_err() {
+                    if stop.load(Ordering::Relaxed) || result_sender.send(process(index, frame, stop).map(|frame| (index, frame))).is_err() {
                         break;
                     }
                 }

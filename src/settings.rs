@@ -13,8 +13,8 @@ pub fn get_settings() -> String {
     let globals = globals::get();
     let enhance_face = globals.frame_processors.iter().any(|frame_processor| frame_processor == "face_enhancer");
     format!(
-        "keep_fps={}\nkeep_frames={}\nskip_audio={}\nmany_faces={}\nenhance_face={}\nface_enhancer_model={}\nface_enhancer_weight={:.2}\n",
-        globals.keep_fps, globals.keep_frames, globals.skip_audio, globals.many_faces, enhance_face, globals.face_enhancer_model, globals.face_enhancer_weight
+        "keep_fps={}\nkeep_frames={}\nskip_audio={}\nmany_faces={}\nmask_occlusions={}\nenhance_face={}\nface_enhancer_model={}\nface_enhancer_weight={:.2}\n",
+        globals.keep_fps, globals.keep_frames, globals.skip_audio, globals.many_faces, globals.mask_occlusions, enhance_face, globals.face_enhancer_model, globals.face_enhancer_weight
     )
 }
 
@@ -28,6 +28,7 @@ pub fn load_settings() {
             "keep_frames" => globals.keep_frames = enabled,
             "skip_audio" => globals.skip_audio = enabled,
             "many_faces" => globals.many_faces = enabled,
+            "mask_occlusions" => globals.mask_occlusions = enabled,
             "enhance_face" if enabled => globals.frame_processors = vec!["face_swapper".into(), "face_enhancer".into()],
             "face_enhancer_model" if FACE_ENHANCER_MODELS.contains(&value) => globals.face_enhancer_model = value.into(),
             "face_enhancer_weight" => {

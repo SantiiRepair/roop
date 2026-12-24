@@ -5,6 +5,7 @@ use super::core::FrameProcessor;
 use crate::core::update_status;
 use crate::face_analyser::{find_similar_face, get_many_faces, get_one_face};
 use crate::face_reference::clear_face_reference;
+use crate::face_masker;
 use crate::globals;
 use crate::insightface::inswapper::INSwapper;
 use crate::typing::{Face, Frame};
@@ -40,6 +41,7 @@ impl FrameProcessor for FaceSwapper {
     }
 
     fn pre_check(&self) -> Result<()> {
+        face_masker::pre_check()?;
         let download_directory_path = resolve_relative_path("models");
         conditional_download(&download_directory_path, &[&format!("https://github.com/facefusion/facefusion-assets/releases/download/models-3.0.0/{}.onnx", get_model_name())])
     }
@@ -69,7 +71,10 @@ impl FrameProcessor for FaceSwapper {
                 swap_face(source_face, &target_face, temp_frame)?;
             }
         } else if let Some(reference_face) = reference_face
-            && let Some(target_face) = find_similar_face(temp_frame, reference_face)?
+            && let Some(target_face) = match temp_frame.target_face.get() {
+                Some(target_face) => target_face.clone(),
+                None => find_similar_face(temp_frame, reference_face)?,
+            }
         {
             swap_face(source_face, &target_face, temp_frame)?;
         }

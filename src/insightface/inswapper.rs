@@ -7,6 +7,7 @@ use std::sync::Mutex;
 
 use super::{blob_from_image, create_session, face_align::norm_crop, normalize};
 use crate::cv::{Matrix, blend, erode, gaussian_blur, get_region, invert_affine_transform, warp_affine};
+use crate::face_masker::mask_occlusions;
 use crate::typing::{Face, Frame};
 
 const INPUT_SIZE: usize = 128;
@@ -43,13 +44,12 @@ impl INSwapper {
                 }
             }
         }
-        paste_back(frame, &fake, &invert_affine_transform(&matrix));
-        Ok(())
+        paste_back(frame, target_face, &fake, &invert_affine_transform(&matrix))
     }
 }
 
-fn paste_back(frame: &mut Frame, fake: &[f32], matrix: &Matrix) {
-    let Some(region) = get_region(matrix, INPUT_SIZE, frame) else { return };
+fn paste_back(frame: &mut Frame, target_face: &Face, fake: &[f32], matrix: &Matrix) -> Result<()> {
+    let Some(region) = get_region(matrix, INPUT_SIZE, frame) else { return Ok(()) };
     let (width, height) = (region.width, region.height);
     let white = vec![255f32; INPUT_SIZE * INPUT_SIZE];
     let mut mask = warp_affine::<1>(&white, INPUT_SIZE, INPUT_SIZE, matrix, region);
@@ -60,14 +60,16 @@ fn paste_back(frame: &mut Frame, fake: &[f32], matrix: &Matrix) {
         (min_x, max_x, min_y, max_y) = (min_x.min(x), max_x.max(x), min_y.min(y), max_y.max(y));
     }
     if min_x == usize::MAX {
-        return;
+        return Ok(());
     }
     let mask_size = (((max_x - min_x) * (max_y - min_y)) as f64).sqrt() as usize;
     let mask = erode(&mask, width, height, (mask_size / 10).max(10));
     let mut mask = gaussian_blur(&mask, width, height, 2 * (mask_size / 20).max(5) + 1);
     mask.iter_mut().for_each(|value| *value /= 255.0);
+    mask_occlusions(frame, target_face, &mut mask, region)?;
     let fake = warp_affine::<3>(fake, INPUT_SIZE, INPUT_SIZE, matrix, region);
     blend(frame, &fake, &mask, region);
+    Ok(())
 }
 
 // emap is the last initializer of the onnx graph
