@@ -10,6 +10,7 @@ use crate::typing::Frame;
 
 const TEMP_DIRECTORY: &str = "temp";
 const TEMP_VIDEO_FILE: &str = "temp.mp4";
+const DOWNLOAD_ATTEMPTS: u64 = 10;
 const DISCLOSURE: &str = "AI-generated: face replaced with roop";
 
 pub fn create_command(program: &str) -> Command {
@@ -211,8 +212,17 @@ pub fn conditional_download(download_directory_path: &Path, urls: &[&str]) -> Re
         if !download_file_path.exists() {
             println!("Downloading {url}");
             let part_file_path = download_file_path.with_added_extension("part");
-            let status = Command::new("curl").args(["-fL", "--retry", "3", "--progress-bar", "-o"]).arg(&part_file_path).arg(url).status()?;
-            ensure!(status.success(), "download failed: {url}");
+            // resume after connection errors
+            let done = (0..DOWNLOAD_ATTEMPTS).any(|attempt| {
+                std::thread::sleep(std::time::Duration::from_secs(attempt.min(5)));
+                let status = Command::new("curl")
+                    .args(["-fL", "-C", "-", "--connect-timeout", "20", "--speed-limit", "1000", "--speed-time", "30", "--progress-bar", "-o"])
+                    .arg(&part_file_path)
+                    .arg(url)
+                    .status();
+                status.is_ok_and(|status| status.success())
+            });
+            ensure!(done, "download failed: {url}");
             fs::rename(part_file_path, download_file_path)?;
         }
     }

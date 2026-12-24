@@ -6,14 +6,15 @@ use std::sync::Mutex;
 use crate::globals;
 use crate::insightface::create_session;
 use crate::typing::Frame;
-use crate::utilities::{read_image, resolve_relative_path};
+use crate::utilities::{conditional_download, read_image, resolve_relative_path};
 
 static PREDICTOR: Mutex<Option<Session>> = Mutex::new(None);
 const MAX_PROBABILITY: f32 = 0.85;
 const VGG_MEAN: [f32; 3] = [104.0, 117.0, 123.0];
 
-pub fn pre_check() -> bool {
-    resolve_relative_path("models/open_nsfw.onnx").is_file()
+pub fn pre_check() -> Result<()> {
+    let download_directory_path = resolve_relative_path("models");
+    conditional_download(&download_directory_path, &["https://github.com/facefusion/facefusion-assets/releases/download/models-3.0.0/open_nsfw.onnx"])
 }
 
 pub fn clear_predictor() {

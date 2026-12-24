@@ -119,11 +119,7 @@ fn pre_check() -> bool {
             return false;
         }
     }
-    if !predictor::pre_check() {
-        update_status("models/open_nsfw.onnx is missing, run tools/export_open_nsfw.py", "ROOP.CORE");
-        return false;
-    }
-    if let Err(error) = face_analyser::pre_check() {
+    if let Err(error) = predictor::pre_check().and_then(|_| face_analyser::pre_check()) {
         update_status(&format!("{error:#}"), "ROOP.CORE");
         return false;
     }

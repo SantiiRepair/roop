@@ -24,19 +24,13 @@ Using the face enhancer on a similar video, this port processed around 12 frames
 Be aware, the installation needs technical skills and is not for beginners.
 
 1. Install [Rust](https://rustup.rs) and [FFmpeg](https://ffmpeg.org), `ffmpeg` and `ffprobe` have to be in your `PATH`
-2. Create `models/open_nsfw.onnx` using the Python environment of the original with `tf2onnx` installed:
-
-```
-python tools/export_open_nsfw.py models/open_nsfw.onnx
-```
-
-3. Build the program:
+2. Build the program:
 
 ```
 cargo build --release
 ```
 
-The other models are downloaded on the first start. Only Windows has been tested, using DirectML there is no need to install CUDA.
+The models are downloaded on the first start. Only Windows has been tested, using DirectML there is no need to install CUDA.
 
 
 ## Usage
@@ -106,6 +100,7 @@ Our software uses a lot of third party libraries as well pre-trained models. The
 
 - [insightface](https://github.com/deepinsight/insightface#license) models are for non-commercial research purposes only
 - [CodeFormer](https://github.com/sczhou/CodeFormer/blob/master/LICENSE) is for non-commercial use only
+- [open_nsfw](https://github.com/yahoo/open_nsfw/blob/master/LICENSE.md) is licensed under BSD-2-Clause
 - [GFPGAN](https://github.com/TencentARC/GFPGAN/blob/master/LICENSE) is licensed under Apache 2.0, except for its third party components
 
 
